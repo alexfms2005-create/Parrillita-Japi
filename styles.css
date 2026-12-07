@@ -67,12 +67,11 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
-/* Marco estilo letrero para el Banner oficial */
-.japi-banner-frame {
-  border: 2px solid rgba(255, 208, 20, 0.72);
-  box-shadow:
-    0 14px 36px -10px rgba(236, 78, 10, 0.3),
-    0 0 0 1px rgba(18, 16, 14, 0.9) inset;
+/* Franja Hero a todo el ancho con el amarillo exacto de Banner.jpeg */
+.japi-hero-strip {
+  background: linear-gradient(90deg, #fecb02 0%, #fcc802 52%, #f3c821 100%);
+  border-bottom: 3px solid rgba(255, 208, 20, 0.55);
+  box-shadow: 0 12px 34px -10px rgba(236, 78, 10, 0.35);
 }
 
 .japi-logo-ring {

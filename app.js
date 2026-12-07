@@ -292,7 +292,7 @@
 
     if (isOpen) {
       els.statusBanner.className =
-        'relative z-40 border-b border-emerald-500/20 bg-emerald-950/35 transition-colors';
+        'mt-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-950/40 px-3.5 py-2.5 transition-colors';
       els.statusDot.className =
         'relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 status-dot-open shrink-0';
       els.statusLabel.textContent = 'Abierto ahora';
@@ -301,7 +301,7 @@
       els.closedAlert.classList.add('hidden');
     } else {
       els.statusBanner.className =
-        'relative z-40 border-b border-red-500/25 bg-red-950/45 transition-colors';
+        'mt-3.5 rounded-2xl border border-red-500/35 bg-red-950/45 px-3.5 py-2.5 transition-colors';
       els.statusDot.className =
         'relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 shrink-0';
       els.statusLabel.textContent = 'Cerrado por el momento';
