@@ -14,7 +14,8 @@
     searchQuery: '',
     pendingDeleteId: null,
     isUploadingImage: false,
-    editingOptions: [] // Array de grupos de opciones en edición dentro del modal
+    editingOptions: [], // Array de grupos de opciones en edición dentro del modal
+    editingIngredients: [] // Array de strings de ingredientes en edición dentro del modal
   };
 
   const els = {
@@ -70,6 +71,16 @@
     prodDescription: document.getElementById('prod-description'),
     prodAvailableToggle: document.getElementById('prod-available-toggle'),
     prodFeaturedToggle: document.getElementById('prod-featured-toggle'),
+    adminFlavorsSection: document.getElementById('admin-flavors-section'),
+    quickFlavorName: document.getElementById('quick-flavor-name'),
+    quickFlavorExtra: document.getElementById('quick-flavor-extra'),
+    quickAddFlavorBtn: document.getElementById('quick-add-flavor-btn'),
+    quickFlavorsList: document.getElementById('quick-flavors-list'),
+    adminIngredientsSection: document.getElementById('admin-ingredients-section'),
+    quickIngredientInput: document.getElementById('quick-ingredient-input'),
+    quickAddIngredientBtn: document.getElementById('quick-add-ingredient-btn'),
+    adminIngredientsList: document.getElementById('admin-ingredients-list'),
+    commonIngredientsChips: document.getElementById('common-ingredients-chips'),
     optionTemplateButtons: document.getElementById('option-template-buttons'),
     addCustomOptionGroupBtn: document.getElementById('add-custom-option-group-btn'),
     adminOptionsEditor: document.getElementById('admin-options-editor'),
@@ -284,11 +295,18 @@
           .maybeSingle(),
         supabaseClient
           .from('productos')
-          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones, ingredientes')
           .order('categoria', { ascending: true })
           .order('nombre', { ascending: true })
       ]);
 
+      if (productsRes.error && /ingredientes/i.test(productsRes.error.message || '')) {
+        productsRes = await supabaseClient
+          .from('productos')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
+          .order('categoria', { ascending: true })
+          .order('nombre', { ascending: true });
+      }
       if (productsRes.error && /opciones/i.test(productsRes.error.message || '')) {
         productsRes = await supabaseClient
           .from('productos')
@@ -303,7 +321,11 @@
       state.config = configRes.data || { id: 1, local_abierto: true, aviso_dia: '' };
       state.products = (productsRes.data || []).map((p) => ({
         ...p,
-        opciones: typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : []
+        opciones: typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : [],
+        ingredientes:
+          typeof normalizeProductIngredients === 'function'
+            ? normalizeProductIngredients(p.ingredientes)
+            : []
       }));
 
       renderConfigCard();
@@ -463,9 +485,34 @@
     els.adminProductsList.innerHTML = list
       .map((p) => {
         const isAvailable = Boolean(p.disponible);
+        const isDrink = p.categoria === 'Bebidas';
         const optGroups =
           typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : [];
+        const ingredients =
+          typeof normalizeProductIngredients === 'function'
+            ? normalizeProductIngredients(p.ingredientes)
+            : [];
+        const flavorCount = isDrink && optGroups.length > 0 ? optGroups[0].items.length : 0;
         const optItemsCount = optGroups.reduce((sum, g) => sum + g.items.length, 0);
+
+        const quickSubmenuBtn = isDrink
+          ? `<button
+               type="button"
+               data-action="edit-flavors"
+               data-id="${escapeHtml(p.id)}"
+               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow active:scale-95 transition"
+             >
+               🧋 Sabores${flavorCount ? ` (${flavorCount})` : ''}
+             </button>`
+          : `<button
+               type="button"
+               data-action="edit-ingredients"
+               data-id="${escapeHtml(p.id)}"
+               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow active:scale-95 transition"
+             >
+               🥗 Ingredientes${ingredients.length ? ` (${ingredients.length})` : ''}
+             </button>`;
+
         return `
           <article class="card-surface rounded-2xl p-3.5 flex flex-col gap-3 ${
             isAvailable ? '' : 'opacity-75 border-red-500/20'
@@ -516,12 +563,19 @@
               </div>
             </div>
 
-            <!-- Acciones rápidas (Editar / Eliminar) -->
-            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/5">
-              <p class="text-xs text-stone-400 truncate flex-1">
-                ${escapeHtml(p.descripcion || 'Sin descripción')}
+            <!-- Acciones rápidas (Sabores/Ingredientes, Editar, Eliminar) -->
+            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/5 flex-wrap">
+              <p class="text-xs text-stone-400 truncate flex-1 min-w-[120px]">
+                ${
+                  isDrink && flavorCount > 0
+                    ? `🧋 ${escapeHtml(optGroups[0].items.map((i) => i.nombre).join(', '))}`
+                    : !isDrink && ingredients.length > 0
+                      ? `🥗 ${escapeHtml(ingredients.join(', '))}`
+                      : escapeHtml(p.descripcion || 'Sin descripción')
+                }
               </p>
               <div class="flex items-center gap-1.5 shrink-0">
+                ${quickSubmenuBtn}
                 <button
                   type="button"
                   data-action="edit"
@@ -732,9 +786,188 @@
       .join('');
   }
 
-  function openProductModal(product = null) {
+  function getFlavorGroupIndex() {
+    if (!state.editingOptions.length) return -1;
+    const matchIdx = state.editingOptions.findIndex((g) =>
+      /sabor|jugo|agua|frapp/i.test(g.titulo || '')
+    );
+    return matchIdx !== -1 ? matchIdx : 0;
+  }
+
+  function updateCategorySpecificSections() {
+    const isDrink = els.prodCategory.value === 'Bebidas';
+    els.adminFlavorsSection.classList.toggle('hidden', !isDrink);
+    els.adminIngredientsSection.classList.toggle('hidden', isDrink);
+    if (isDrink) {
+      renderQuickFlavorsList();
+    } else {
+      renderAdminIngredientsEditor();
+    }
+  }
+
+  function renderQuickFlavorsList() {
+    const gIdx = getFlavorGroupIndex();
+    const group = gIdx !== -1 ? state.editingOptions[gIdx] : null;
+    const items = group ? group.items || [] : [];
+
+    if (!items.length) {
+      els.quickFlavorsList.innerHTML = `
+        <p class="text-[11px] text-stone-500">Aún no hay sabores. Escribe uno arriba y toca "+ Sabor".</p>
+      `;
+      return;
+    }
+
+    els.quickFlavorsList.innerHTML = items
+      .map((item, iIdx) => {
+        const avail = item.disponible !== false;
+        const extra = Number(item.extra) || 0;
+        return `
+          <div class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
+            avail
+              ? 'bg-charcoal-900 border-japi-yellow/35 text-white'
+              : 'bg-red-950/35 border-red-500/30 text-stone-400 line-through'
+          }">
+            <span class="font-semibold">${escapeHtml(item.nombre || 'Sin nombre')}</span>
+            ${extra > 0 ? `<span class="text-[10px] font-bold text-japi-yellow">+${formatMXN(extra)}</span>` : ''}
+            <button
+              type="button"
+              data-quick-flavor="toggle"
+              data-g="${gIdx}"
+              data-i="${iIdx}"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                avail ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/25 text-red-300'
+              }"
+            >${avail ? 'ON' : 'OFF'}</button>
+            <button
+              type="button"
+              data-quick-flavor="remove"
+              data-g="${gIdx}"
+              data-i="${iIdx}"
+              aria-label="Quitar sabor"
+              class="h-5 w-5 rounded-md text-stone-400 hover:text-red-400 flex items-center justify-center"
+            >✕</button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function addQuickFlavor() {
+    const name = els.quickFlavorName.value.trim();
+    const extra = Math.max(0, Number(els.quickFlavorExtra.value) || 0);
+    if (!name) {
+      els.quickFlavorName.focus();
+      return;
+    }
+
+    let gIdx = getFlavorGroupIndex();
+    if (gIdx === -1) {
+      state.editingOptions.unshift({
+        titulo: 'Elige tu sabor',
+        obligatorio: true,
+        multiple: false,
+        items: []
+      });
+      gIdx = 0;
+    }
+
+    const exists = state.editingOptions[gIdx].items.some(
+      (it) => String(it.nombre || '').trim().toLowerCase() === name.toLowerCase()
+    );
+    if (exists) {
+      showToast(`El sabor "${name}" ya existe.`, 'info');
+      return;
+    }
+
+    state.editingOptions[gIdx].items.push({
+      nombre: name,
+      extra,
+      disponible: true
+    });
+
+    els.quickFlavorName.value = '';
+    els.quickFlavorExtra.value = '0';
+    els.quickFlavorName.focus();
+    renderQuickFlavorsList();
+    renderAdminOptionsEditor();
+  }
+
+  function renderAdminIngredientsEditor() {
+    if (!state.editingIngredients.length) {
+      els.adminIngredientsList.innerHTML = `
+        <p class="text-[11px] text-stone-500">Sin ingredientes listados aún. Agrégalos arriba o con los botones rápidos.</p>
+      `;
+    } else {
+      els.adminIngredientsList.innerHTML = state.editingIngredients
+        .map(
+          (ing, idx) => `
+            <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-emerald-950/45 border border-emerald-500/35 text-xs font-semibold text-emerald-100">
+              <span>${escapeHtml(ing)}</span>
+              <button
+                type="button"
+                data-remove-ingredient="${idx}"
+                aria-label="Quitar ${escapeHtml(ing)}"
+                class="h-5 w-5 rounded-md text-emerald-300/80 hover:text-red-300 hover:bg-red-500/15 flex items-center justify-center transition"
+              >✕</button>
+            </span>
+          `
+        )
+        .join('');
+    }
+
+    const lowerSet = new Set(state.editingIngredients.map((i) => i.toLowerCase()));
+    const commonList = typeof COMMON_INGREDIENTS !== 'undefined' ? COMMON_INGREDIENTS : [];
+    els.commonIngredientsChips.innerHTML = commonList
+      .map((ing) => {
+        const active = lowerSet.has(ing.toLowerCase());
+        return `
+          <button
+            type="button"
+            data-common-ingredient="${escapeHtml(ing)}"
+            class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold active:scale-95 transition ${
+              active
+                ? 'bg-japi-yellow/20 border-japi-yellow text-japi-yellow'
+                : 'bg-charcoal-900 border-white/10 text-stone-300 hover:border-japi-yellow/40'
+            }"
+          >
+            ${active ? '✓' : '+'} ${escapeHtml(ing)}
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function addIngredientsFromInput() {
+    const raw = els.quickIngredientInput.value.trim();
+    if (!raw) {
+      els.quickIngredientInput.focus();
+      return;
+    }
+
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const existingLower = new Set(state.editingIngredients.map((i) => i.toLowerCase()));
+    for (const part of parts) {
+      if (!existingLower.has(part.toLowerCase())) {
+        state.editingIngredients.push(part);
+        existingLower.add(part.toLowerCase());
+      }
+    }
+
+    els.quickIngredientInput.value = '';
+    els.quickIngredientInput.focus();
+    renderAdminIngredientsEditor();
+  }
+
+  function openProductModal(product = null, focusSection = null) {
     els.productForm.reset();
     els.prodImageFile.value = '';
+    els.quickFlavorName.value = '';
+    els.quickFlavorExtra.value = '0';
+    els.quickIngredientInput.value = '';
     els.uploadStatusText.textContent = 'Se sube al bucket menu-images (optimizada automáticamente).';
     els.uploadBtnLabel.textContent = 'Subir foto desde celular';
 
@@ -752,6 +985,11 @@
       state.editingOptions = cloneOptions(
         typeof normalizeProductOptions === 'function' ? normalizeProductOptions(product.opciones) : []
       );
+      state.editingIngredients = [
+        ...(typeof normalizeProductIngredients === 'function'
+          ? normalizeProductIngredients(product.ingredientes)
+          : [])
+      ];
     } else {
       els.productModalTitle.textContent = 'Nuevo platillo';
       els.prodId.value = '';
@@ -761,11 +999,25 @@
       setSwitchState(els.prodFeaturedToggle, false);
       updateImagePreview('');
       state.editingOptions = [];
+      state.editingIngredients = [];
     }
 
     renderAdminOptionsEditor();
+    updateCategorySpecificSections();
     els.productModal.classList.remove('hidden-sheet');
     document.body.style.overflow = 'hidden';
+
+    if (focusSection === 'flavors') {
+      setTimeout(() => {
+        els.adminFlavorsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        els.quickFlavorName.focus();
+      }, 150);
+    } else if (focusSection === 'ingredients') {
+      setTimeout(() => {
+        els.adminIngredientsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        els.quickIngredientInput.focus();
+      }, 150);
+    }
   }
 
   function closeProductModal() {
@@ -831,6 +1083,10 @@
       typeof normalizeProductOptions === 'function'
         ? normalizeProductOptions(state.editingOptions)
         : [];
+    const cleanedIngredients =
+      typeof normalizeProductIngredients === 'function'
+        ? normalizeProductIngredients(state.editingIngredients)
+        : [];
 
     const payload = {
       nombre: els.prodName.value.trim(),
@@ -840,7 +1096,8 @@
       imagen_url: els.prodImageUrl.value.trim(),
       disponible: getSwitchState(els.prodAvailableToggle),
       destacado: getSwitchState(els.prodFeaturedToggle),
-      opciones: cleanedOptions
+      opciones: cleanedOptions,
+      ingredientes: els.prodCategory.value === 'Bebidas' ? [] : cleanedIngredients
     };
 
     if (!payload.nombre || Number.isNaN(payload.precio) || payload.precio < 0) {
@@ -880,8 +1137,8 @@
       closeProductModal();
     } catch (err) {
       console.error('Error al guardar platillo:', err);
-      if (/opciones/i.test(err?.message || '')) {
-        showToast('Ejecuta el schema.sql actualizado en Supabase para activar los submenús.', 'error');
+      if (/opciones|ingredientes/i.test(err?.message || '')) {
+        showToast('Ejecuta el schema.sql actualizado (o haz git push) para activar sabores e ingredientes.', 'error');
       } else {
         showToast('No se pudo guardar el platillo.', 'error');
       }
@@ -976,6 +1233,10 @@
         handleQuickToggleAvailable(id, btn);
       } else if (action === 'edit') {
         openProductModal(product);
+      } else if (action === 'edit-flavors') {
+        openProductModal(product, 'flavors');
+      } else if (action === 'edit-ingredients') {
+        openProductModal(product, 'ingredients');
       } else if (action === 'delete') {
         openDeleteModal(product);
       }
@@ -998,6 +1259,60 @@
       setSwitchState(els.prodFeaturedToggle, !getSwitchState(els.prodFeaturedToggle));
     });
 
+    // Cambiar entre sección de Sabores (Bebidas) e Ingredientes (Comida)
+    els.prodCategory.addEventListener('change', updateCategorySpecificSections);
+
+    // Editor rápido de Sabores para Bebidas
+    els.quickAddFlavorBtn.addEventListener('click', addQuickFlavor);
+    els.quickFlavorName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addQuickFlavor();
+      }
+    });
+    els.quickFlavorsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-quick-flavor]');
+      if (!btn) return;
+      const gIdx = Number(btn.dataset.g);
+      const iIdx = Number(btn.dataset.i);
+      const group = state.editingOptions[gIdx];
+      if (!group || !group.items[iIdx]) return;
+
+      if (btn.dataset.quickFlavor === 'toggle') {
+        group.items[iIdx].disponible = group.items[iIdx].disponible === false;
+      } else if (btn.dataset.quickFlavor === 'remove') {
+        group.items.splice(iIdx, 1);
+      }
+      renderQuickFlavorsList();
+      renderAdminOptionsEditor();
+    });
+
+    // Editor rápido de Ingredientes para Platillos
+    els.quickAddIngredientBtn.addEventListener('click', addIngredientsFromInput);
+    els.quickIngredientInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addIngredientsFromInput();
+      }
+    });
+    els.adminIngredientsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-remove-ingredient]');
+      if (!btn) return;
+      state.editingIngredients.splice(Number(btn.dataset.removeIngredient), 1);
+      renderAdminIngredientsEditor();
+    });
+    els.commonIngredientsChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-common-ingredient]');
+      if (!btn) return;
+      const ing = btn.dataset.commonIngredient;
+      const idx = state.editingIngredients.findIndex(
+        (item) => item.toLowerCase() === ing.toLowerCase()
+      );
+      if (idx !== -1) state.editingIngredients.splice(idx, 1);
+      else state.editingIngredients.push(ing);
+      renderAdminIngredientsEditor();
+    });
+
     // Plantillas rápidas de submenús de opciones
     els.optionTemplateButtons.addEventListener('click', (e) => {
       const tplBtn = e.target.closest('button[data-template]');
@@ -1006,6 +1321,7 @@
       if (!tpl) return;
       state.editingOptions.push(cloneOptions(tpl));
       renderAdminOptionsEditor();
+      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
     });
 
     els.addCustomOptionGroupBtn.addEventListener('click', () => {
@@ -1035,6 +1351,7 @@
       } else if (field === 'item-extra' && group.items[iIdx]) {
         group.items[iIdx].extra = Math.max(0, Number(el.value) || 0);
       }
+      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
     });
 
     els.adminOptionsEditor.addEventListener('click', (e) => {
@@ -1060,6 +1377,7 @@
         group.items[iIdx].disponible = group.items[iIdx].disponible === false;
       }
       renderAdminOptionsEditor();
+      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
     });
 
     els.productForm.addEventListener('submit', handleSaveProduct);

@@ -89,6 +89,60 @@ function getBusinessScheduleStatus(now = new Date()) {
   return { isWithinHours, nextOpenText, day, hour, minute };
 }
 
+// Normaliza de forma segura el campo JSONB `ingredientes` (lista de strings)
+function normalizeProductIngredients(raw) {
+  let list = raw;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      return list
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+  if (!Array.isArray(list)) return [];
+
+  const seen = new Set();
+  const result = [];
+  for (const entry of list) {
+    const name =
+      typeof entry === 'string'
+        ? entry.trim()
+        : entry && typeof entry === 'object'
+          ? String(entry.nombre || '').trim()
+          : '';
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+// Ingredientes frecuentes para agregar en 1 toque desde el panel de dueños
+const COMMON_INGREDIENTS = [
+  'Cebolla',
+  'Cilantro',
+  'Aguacate',
+  'Quesillo',
+  'Queso fresco',
+  'Crema',
+  'Jitomate',
+  'Lechuga',
+  'Frijoles refritos',
+  'Tocino',
+  'Jalapeño',
+  'Piña',
+  'Mayonesa',
+  'Catsup',
+  'Mostaza',
+  'Aderezo JAPI'
+];
+
 // Normaliza de forma segura el campo JSONB `opciones` de un platillo
 function normalizeProductOptions(raw) {
   let list = raw;
@@ -212,6 +266,7 @@ const DEMO_PRODUCTS = [
     imagen_url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: true,
+    ingredientes: ['Baguette artesanal', 'Carne asada', 'Quesillo fundido', 'Aguacate', 'Tocino crujiente', 'Aderezo JAPI'],
     opciones: [
       {
         titulo: 'Extras opcionales',
@@ -234,6 +289,7 @@ const DEMO_PRODUCTS = [
     imagen_url: 'https://images.unsplash.com/photo-1619740455993-9e612b1af08a?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: true,
+    ingredientes: ['Salchicha gigante', 'Tocino', 'Jitomate', 'Cebolla asada', 'Jalapeño', 'Mayonesa', 'Catsup', 'Mostaza'],
     opciones: []
   },
   {
@@ -245,6 +301,7 @@ const DEMO_PRODUCTS = [
     imagen_url: 'https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: true,
+    ingredientes: ['Carne al pastor', 'Piña asada', 'Cilantro', 'Cebolla', 'Limones'],
     opciones: [
       {
         titulo: 'Preparación',
@@ -267,6 +324,7 @@ const DEMO_PRODUCTS = [
     imagen_url: 'https://images.unsplash.com/photo-1613514785940-daed07799d9b?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: false,
+    ingredientes: ['Masa de maíz', 'Frijoles refritos', 'Bistec a la parrilla', 'Queso rallado', 'Crema', 'Lechuga', 'Cebolla'],
     opciones: [OPTION_TEMPLATES.salsas]
   },
   {
@@ -278,6 +336,7 @@ const DEMO_PRODUCTS = [
     imagen_url: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: true,
+    ingredientes: ['Totopos crujientes', 'Crema', 'Queso fresco', 'Cebolla', 'Cilantro'],
     opciones: [OPTION_TEMPLATES.salsas, OPTION_TEMPLATES.proteina]
   },
   {

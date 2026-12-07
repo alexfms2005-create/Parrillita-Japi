@@ -34,6 +34,7 @@
     optionsModal: {
       product: null,
       selections: {}, // { [groupIdx]: Set<itemIdx> }
+      removedIngredients: new Set(),
       quantity: 1,
       note: ''
     }
@@ -88,6 +89,8 @@
     optionsModalDesc: document.getElementById('options-modal-desc'),
     optionsModalBasePrice: document.getElementById('options-modal-base-price'),
     optionsGroupsContainer: document.getElementById('options-groups-container'),
+    optionsIngredientsSection: document.getElementById('options-ingredients-section'),
+    optionsIngredientsList: document.getElementById('options-ingredients-list'),
     optionsItemNote: document.getElementById('options-item-note'),
     optionsQtyDec: document.getElementById('options-qty-dec'),
     optionsQtyVal: document.getElementById('options-qty-val'),
@@ -172,12 +175,18 @@
           .filter((item) => item && item.id != null && Number(item.quantity) > 0)
           .map((item) => {
             const selectedOptions = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+            const removedIngredients = Array.isArray(item.removedIngredients)
+              ? item.removedIngredients
+              : [];
             const itemNote = String(item.itemNote || '').trim();
             return {
               ...item,
               selectedOptions,
+              removedIngredients,
               itemNote,
-              cartKey: item.cartKey || buildCartKey(item.id, selectedOptions, itemNote)
+              cartKey:
+                item.cartKey ||
+                buildCartKey(item.id, selectedOptions, removedIngredients, itemNote)
             };
           });
       }
@@ -226,19 +235,35 @@
     }
   }
 
-  function buildCartKey(productId, selectedOptions = [], itemNote = '') {
+  function buildCartKey(
+    productId,
+    selectedOptions = [],
+    removedIngredients = [],
+    itemNote = ''
+  ) {
     const optsKey = selectedOptions
       .map((o) => `${o.group || ''}:${o.nombre}:${Number(o.extra) || 0}`)
       .sort()
       .join('|');
+    const remKey = removedIngredients
+      .map((r) => String(r).trim().toLowerCase())
+      .sort()
+      .join('|');
     const noteKey = String(itemNote || '').trim().toLowerCase();
-    return `${String(productId)}::${optsKey}::${noteKey}`;
+    return `${String(productId)}::${optsKey}::${remKey}::${noteKey}`;
   }
 
   function getProductOptions(product) {
     if (!product) return [];
     return typeof normalizeProductOptions === 'function'
       ? normalizeProductOptions(product.opciones)
+      : [];
+  }
+
+  function getProductIngredients(product) {
+    if (!product) return [];
+    return typeof normalizeProductIngredients === 'function'
+      ? normalizeProductIngredients(product.ingredientes)
       : [];
   }
 
@@ -257,6 +282,9 @@
           return null;
         }
         const selectedOptions = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+        const removedIngredients = Array.isArray(item.removedIngredients)
+          ? item.removedIngredients
+          : [];
         const extrasTotal = selectedOptions.reduce((sum, opt) => sum + (Number(opt.extra) || 0), 0);
         const unitPrice = Number(fresh.precio) + extrasTotal;
         return {
@@ -265,7 +293,10 @@
           basePrecio: Number(fresh.precio),
           precio: unitPrice,
           imagen_url: fresh.imagen_url,
-          cartKey: item.cartKey || buildCartKey(fresh.id, selectedOptions, item.itemNote)
+          removedIngredients,
+          cartKey:
+            item.cartKey ||
+            buildCartKey(fresh.id, selectedOptions, removedIngredients, item.itemNote)
         };
       })
       .filter(Boolean);
@@ -299,12 +330,19 @@
           .maybeSingle(),
         supabaseClient
           .from('productos')
-          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones, ingredientes')
           .order('destacado', { ascending: false })
           .order('nombre', { ascending: true })
       ]);
 
-      // Compatibilidad si aún no se ejecuta la migración de la columna `opciones`
+      // Compatibilidad progresiva si aún no se sincronizan las columnas `ingredientes` u `opciones`
+      if (productsRes.error && /ingredientes/i.test(productsRes.error.message || '')) {
+        productsRes = await supabaseClient
+          .from('productos')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
+          .order('destacado', { ascending: false })
+          .order('nombre', { ascending: true });
+      }
       if (productsRes.error && /opciones/i.test(productsRes.error.message || '')) {
         productsRes = await supabaseClient
           .from('productos')
@@ -319,7 +357,8 @@
       state.config = configRes.data || { local_abierto: true, aviso_dia: '' };
       state.products = (productsRes.data || []).map((p) => ({
         ...p,
-        opciones: getProductOptions(p)
+        opciones: getProductOptions(p),
+        ingredientes: getProductIngredients(p)
       }));
       reconcileCartWithMenu();
       renderAll();
@@ -438,7 +477,11 @@
           !q ||
           normalizeText(p.nombre).includes(q) ||
           normalizeText(p.descripcion).includes(q) ||
-          normalizeText(p.categoria).includes(q);
+          normalizeText(p.categoria).includes(q) ||
+          getProductIngredients(p).some((ing) => normalizeText(ing).includes(q)) ||
+          getProductOptions(p).some((g) =>
+            g.items.some((it) => normalizeText(it.nombre).includes(q))
+          );
         return matchesCategory && matchesQuery;
       })
       .sort((a, b) => {
@@ -477,7 +520,11 @@
         const qty = getCartItemQuantity(product.id);
         const available = Boolean(product.disponible);
         const options = getProductOptions(product);
+        const ingredients = getProductIngredients(product);
         const hasOptions = options.length > 0;
+        const hasIngredients = ingredients.length > 0;
+        const isCustomizable = hasOptions || hasIngredients;
+        const isDrink = product.categoria === 'Bebidas';
         const fallbackImg = getFallbackImageUrl();
         const imgSrc = product.imagen_url ? product.imagen_url : fallbackImg;
 
@@ -498,7 +545,7 @@
               Local cerrado
             </button>
           `;
-        } else if (hasOptions) {
+        } else if (isCustomizable) {
           actionHtml = `
             <div class="inline-flex items-center gap-1.5">
               ${
@@ -512,7 +559,7 @@
                 data-id="${escapeHtml(product.id)}"
                 class="h-9 px-3.5 rounded-xl bg-ember-500 hover:bg-ember-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1 shadow-md shadow-ember-600/20 active:scale-95 transition"
               >
-                <span>${qty > 0 ? '+ Otro' : 'Elegir'}</span>
+                <span>${qty > 0 ? '+ Otro' : hasOptions ? 'Elegir' : 'Pedir'}</span>
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m9 18 6-6-6-6"/>
                 </svg>
@@ -553,12 +600,41 @@
           `;
         }
 
-        const firstGroupHint = hasOptions ? options[0].titulo : '';
+        // Vista previa de sabores (Bebidas) o ingredientes (Platillos) en la tarjeta
+        let metaPreviewHtml = '';
+        if (isDrink && hasOptions && available) {
+          const flavorNames = options[0].items
+            .filter((it) => it.disponible !== false)
+            .map((it) => it.nombre);
+          const previewText =
+            flavorNames.length > 4
+              ? `${flavorNames.slice(0, 4).join(', ')} +${flavorNames.length - 4}`
+              : flavorNames.join(', ');
+          if (previewText) {
+            metaPreviewHtml = `
+              <p class="mt-1.5 text-[11px] text-japi-yellow/95 font-medium line-clamp-1">
+                🧋 <span class="font-bold">Sabores:</span> ${escapeHtml(previewText)}
+              </p>
+            `;
+          }
+        } else if (hasIngredients && available) {
+          metaPreviewHtml = `
+            <p class="mt-1.5 text-[11px] text-stone-300/90 line-clamp-1">
+              🥗 <span class="text-japi-yellow/90 font-semibold">Ingredientes:</span> ${escapeHtml(ingredients.join(', '))}
+            </p>
+          `;
+        } else if (hasOptions && available) {
+          metaPreviewHtml = `
+            <span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-japi-yellow/12 border border-japi-yellow/25 text-[10px] font-semibold text-japi-yellow">
+              ✨ ${escapeHtml(options[0].titulo)}
+            </span>
+          `;
+        }
 
         return `
-          <article ${hasOptions && available && isOpen ? `data-card-customize="${escapeHtml(product.id)}"` : ''} class="card-surface rounded-2xl p-3 flex gap-3.5 relative overflow-hidden transition ${
+          <article ${isCustomizable && available && isOpen ? `data-card-customize="${escapeHtml(product.id)}"` : ''} class="card-surface rounded-2xl p-3 flex gap-3.5 relative overflow-hidden transition ${
             available
-              ? hasOptions && isOpen
+              ? isCustomizable && isOpen
                 ? 'hover:border-japi-yellow/45 cursor-pointer'
                 : 'hover:border-white/20'
               : 'opacity-60'
@@ -598,13 +674,7 @@
                 <p class="text-xs text-stone-400 mt-1 line-clamp-2 leading-relaxed">
                   ${escapeHtml(product.descripcion || product.categoria)}
                 </p>
-                ${
-                  hasOptions && available
-                    ? `<span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-japi-yellow/12 border border-japi-yellow/25 text-[10px] font-semibold text-japi-yellow">
-                         ✨ ${escapeHtml(firstGroupHint)}
-                       </span>`
-                    : ''
-                }
+                ${metaPreviewHtml}
               </div>
 
               <div class="flex items-center justify-between gap-2 mt-2.5 pt-1">
@@ -646,7 +716,8 @@
     }
 
     const groups = getProductOptions(product);
-    if (groups.length === 0) {
+    const ingredients = getProductIngredients(product);
+    if (groups.length === 0 && ingredients.length === 0) {
       addToCart(product.id);
       return;
     }
@@ -666,6 +737,7 @@
     state.optionsModal = {
       product,
       selections,
+      removedIngredients: new Set(),
       quantity: 1,
       note: ''
     };
@@ -683,6 +755,7 @@
     els.optionsQtyVal.textContent = '1';
 
     renderOptionsModalGroups();
+    renderOptionsModalIngredients();
     updateOptionsModalTotal();
 
     els.optionsModal.classList.remove('hidden-sheet');
@@ -832,6 +905,38 @@
     updateOptionsModalTotal();
   }
 
+  function renderOptionsModalIngredients() {
+    const product = state.optionsModal.product;
+    const ingredients = getProductIngredients(product);
+
+    if (!ingredients.length) {
+      els.optionsIngredientsSection.classList.add('hidden');
+      els.optionsIngredientsList.innerHTML = '';
+      return;
+    }
+
+    els.optionsIngredientsSection.classList.remove('hidden');
+    els.optionsIngredientsList.innerHTML = ingredients
+      .map((ing) => {
+        const isRemoved = state.optionsModal.removedIngredients.has(ing);
+        return `
+          <button
+            type="button"
+            data-toggle-ingredient="${escapeHtml(ing)}"
+            class="px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 ${
+              isRemoved
+                ? 'bg-red-950/50 border-red-500/40 text-red-300 line-through'
+                : 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200 hover:border-japi-yellow/50'
+            }"
+          >
+            <span>${isRemoved ? '✕' : '✓'}</span>
+            <span>${isRemoved ? `Sin ${escapeHtml(ing)}` : escapeHtml(ing)}</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   function confirmAddCustomizedProduct() {
     const product = state.optionsModal.product;
     if (!product) return;
@@ -853,10 +958,11 @@
     }
 
     const selectedOptions = getSelectedOptionsArray();
+    const removedIngredients = Array.from(state.optionsModal.removedIngredients);
     const itemNote = els.optionsItemNote.value.trim();
     const quantity = state.optionsModal.quantity;
 
-    addToCart(product.id, { selectedOptions, itemNote, quantity });
+    addToCart(product.id, { selectedOptions, removedIngredients, itemNote, quantity });
     closeOptionsModal();
     showToast(`Agregado: ${product.nombre} ✅`, 'success');
   }
@@ -894,11 +1000,14 @@
     }
 
     const selectedOptions = Array.isArray(custom.selectedOptions) ? custom.selectedOptions : [];
+    const removedIngredients = Array.isArray(custom.removedIngredients)
+      ? custom.removedIngredients
+      : [];
     const itemNote = String(custom.itemNote || '').trim();
     const quantityToAdd = Math.max(1, Number(custom.quantity) || 1);
     const extrasSum = selectedOptions.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
     const unitPrice = Number(product.precio) + extrasSum;
-    const cartKey = buildCartKey(product.id, selectedOptions, itemNote);
+    const cartKey = buildCartKey(product.id, selectedOptions, removedIngredients, itemNote);
 
     const existing = state.cart.find((item) => item.cartKey === cartKey);
     if (existing) {
@@ -912,6 +1021,7 @@
         precio: unitPrice,
         imagen_url: product.imagen_url || '',
         selectedOptions,
+        removedIngredients,
         itemNote,
         quantity: quantityToAdd
       });
@@ -1023,6 +1133,9 @@
         const optsSummary = (item.selectedOptions || [])
           .map((o) => (Number(o.extra) > 0 ? `${o.nombre} (+${formatMXN(o.extra)})` : o.nombre))
           .join(' · ');
+        const removedSummary = (item.removedIngredients || [])
+          .map((r) => `Sin ${r.toLowerCase()}`)
+          .join(', ');
 
         return `
           <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-stone-900/90 border border-white/5">
@@ -1031,6 +1144,11 @@
               ${
                 optsSummary
                   ? `<p class="text-[11px] text-japi-yellow/90 mt-0.5 leading-snug">${escapeHtml(optsSummary)}</p>`
+                  : ''
+              }
+              ${
+                removedSummary
+                  ? `<p class="text-[11px] text-red-300/90 mt-0.5 leading-snug">✕ ${escapeHtml(removedSummary)}</p>`
                   : ''
               }
               ${
@@ -1146,10 +1264,16 @@
     const itemLines = state.cart
       .map((item) => {
         const lineTotal = formatMXNExact(Number(item.precio) * item.quantity);
+        const detailParts = [];
         const optsList = (item.selectedOptions || []).map((o) => o.nombre).join(', ');
-        const optsPart = optsList ? ` (${optsList})` : '';
+        if (optsList) detailParts.push(optsList);
+        const removedList = (item.removedIngredients || [])
+          .map((r) => `Sin ${r.toLowerCase()}`)
+          .join(', ');
+        if (removedList) detailParts.push(removedList);
+        const detailsPart = detailParts.length ? ` (${detailParts.join(' · ')})` : '';
         const notePart = item.itemNote ? ` [Nota: ${item.itemNote}]` : '';
-        return `• ${item.quantity}x ${item.nombre}${optsPart}${notePart} — ${lineTotal}`;
+        return `• ${item.quantity}x ${item.nombre}${detailsPart}${notePart} — ${lineTotal}`;
       })
       .join('\n');
 
@@ -1287,6 +1411,17 @@
       const btn = e.target.closest('button[data-opt-group]');
       if (!btn || btn.disabled) return;
       toggleOptionItem(Number(btn.dataset.optGroup), Number(btn.dataset.optItem));
+    });
+    els.optionsIngredientsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-toggle-ingredient]');
+      if (!btn) return;
+      const ing = btn.dataset.toggleIngredient;
+      if (state.optionsModal.removedIngredients.has(ing)) {
+        state.optionsModal.removedIngredients.delete(ing);
+      } else {
+        state.optionsModal.removedIngredients.add(ing);
+      }
+      renderOptionsModalIngredients();
     });
     els.optionsQtyDec.addEventListener('click', () => {
       if (state.optionsModal.quantity > 1) {

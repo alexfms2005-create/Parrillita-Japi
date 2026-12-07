@@ -21,12 +21,16 @@ create table if not exists public.productos (
   disponible boolean not null default true,
   destacado boolean not null default false,
   opciones jsonb not null default '[]'::jsonb,
+  ingredientes jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 
--- Migración segura si la tabla ya existía sin la columna opciones
+-- Migración segura si la tabla ya existía sin las columnas opciones / ingredientes
 alter table public.productos
   add column if not exists opciones jsonb not null default '[]'::jsonb;
+
+alter table public.productos
+  add column if not exists ingredientes jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_productos_categoria on public.productos (categoria);
 create index if not exists idx_productos_disponible on public.productos (disponible);
@@ -452,3 +456,29 @@ set opciones = '[
 ]'::jsonb
 where lower(nombre) like '%tortuga%'
   and (opciones is null or opciones = '[]'::jsonb);
+
+-- 7. INGREDIENTES INICIALES POR PLATILLO (solo rellena si ingredientes está vacío '[]')
+update public.productos
+set ingredientes = '["Baguette artesanal", "Carne asada", "Quesillo fundido", "Aguacate", "Tocino crujiente", "Aderezo JAPI"]'::jsonb
+where lower(nombre) like '%tortuga%'
+  and (ingredientes is null or ingredientes = '[]'::jsonb);
+
+update public.productos
+set ingredientes = '["Salchicha gigante", "Tocino", "Jitomate", "Cebolla asada", "Jalapeño", "Mayonesa", "Catsup", "Mostaza"]'::jsonb
+where lower(nombre) like '%jocho%'
+  and (ingredientes is null or ingredientes = '[]'::jsonb);
+
+update public.productos
+set ingredientes = '["Carne al pastor", "Piña asada", "Cilantro", "Cebolla", "Limones"]'::jsonb
+where lower(nombre) like '%tacos%'
+  and (ingredientes is null or ingredientes = '[]'::jsonb);
+
+update public.productos
+set ingredientes = '["Masa de maíz", "Frijoles refritos", "Bistec a la parrilla", "Queso rallado", "Crema", "Lechuga", "Cebolla"]'::jsonb
+where lower(nombre) like '%huarache%'
+  and (ingredientes is null or ingredientes = '[]'::jsonb);
+
+update public.productos
+set ingredientes = '["Totopos crujientes", "Crema", "Queso fresco", "Cebolla", "Cilantro"]'::jsonb
+where lower(nombre) like '%chilaquil%'
+  and (ingredientes is null or ingredientes = '[]'::jsonb);
