@@ -5,7 +5,7 @@
  * Los encuentras en tu proyecto de Supabase -> Settings -> API.
  */
 const SUPABASE_URL = 'https://mkrxbgrzeaphnuuqfzde.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_FFjWtLqFJxcMFVO69w5oNQ_wGZXynH5';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1rcnhiZ3J6ZWFwaG51dXFmemRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MDM1NDcsImV4cCI6MjExMjE3OTU0N30.6rVfb-EXcFBLeO73gVm7Oniii5QnRkvm6VwmPwu6CMA';
 
 // Configuración general del negocio
 const APP_CONFIG = {
