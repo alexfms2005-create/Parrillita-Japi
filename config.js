@@ -12,6 +12,12 @@ const APP_CONFIG = {
   businessName: 'La Parrillita JAPI',
   address: 'Priv. 5 de Mayo s/n, Tecámac Centro, Tecamac, 55740 Tecámac de Felipe Villanueva, Méx.',
   schedule: 'Lunes a Viernes · 9:00 a.m. a 6:00 p.m.',
+  businessHours: {
+    timeZone: 'America/Mexico_City',
+    openDays: [1, 2, 3, 4, 5], // Lunes (1) a Viernes (5)
+    openHour: 9,               // 9:00 a.m.
+    closeHour: 18              // 6:00 p.m.
+  },
   paymentNote: 'Solo pagos en efectivo',
   whatsappPhone: '525517761141',
   storageBucket: 'menu-images',
@@ -32,6 +38,55 @@ function isSupabaseConfigured() {
     !SUPABASE_ANON_KEY.includes('TU-SUPABASE-ANON-KEY') &&
     SUPABASE_URL.startsWith('https://')
   );
+}
+
+// Evalúa si la hora actual en Tecámac (America/Mexico_City) está dentro de Lun–Vie 9:00 a 18:00
+function getBusinessScheduleStatus(now = new Date()) {
+  const { timeZone, openDays, openHour, closeHour } = APP_CONFIG.businessHours;
+  const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+  let day = now.getDay();
+  let hour = now.getHours();
+  let minute = now.getMinutes();
+
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(now);
+
+    const weekdayPart = parts.find((p) => p.type === 'weekday')?.value;
+    const hourPart = parts.find((p) => p.type === 'hour')?.value;
+    const minutePart = parts.find((p) => p.type === 'minute')?.value;
+
+    if (weekdayPart && weekdayPart in weekdayMap) day = weekdayMap[weekdayPart];
+    if (hourPart != null) hour = Number(hourPart) % 24;
+    if (minutePart != null) minute = Number(minutePart);
+  } catch {
+    // Fallback a la hora local del dispositivo si Intl timeZone no está disponible
+  }
+
+  const totalMinutes = hour * 60 + minute;
+  const openMinutes = openHour * 60;
+  const closeMinutes = closeHour * 60;
+  const isOpenDay = openDays.includes(day);
+  const isWithinHours = isOpenDay && totalMinutes >= openMinutes && totalMinutes < closeMinutes;
+
+  let nextOpenText = 'Abre Lunes a Viernes 9:00 a.m.';
+  if (!isWithinHours) {
+    if (isOpenDay && totalMinutes < openMinutes) {
+      nextOpenText = 'Abre hoy a las 9:00 a.m.';
+    } else if (day >= 1 && day <= 4 && totalMinutes >= closeMinutes) {
+      nextOpenText = 'Abre mañana a las 9:00 a.m.';
+    } else {
+      nextOpenText = 'Abre el lunes a las 9:00 a.m.';
+    }
+  }
+
+  return { isWithinHours, nextOpenText, day, hour, minute };
 }
 
 // Crea y expone el cliente de Supabase si está configurado

@@ -301,16 +301,28 @@
   }
 
   function renderConfigCard() {
-    const isOpen = Boolean(state.config.local_abierto);
-    setSwitchState(els.masterOpenToggle, isOpen);
+    const manualOpen = Boolean(state.config.local_abierto);
+    const schedule =
+      typeof getBusinessScheduleStatus === 'function'
+        ? getBusinessScheduleStatus()
+        : { isWithinHours: true, nextOpenText: 'Abre Lunes a Viernes 9:00 a.m.' };
 
-    if (isOpen) {
+    setSwitchState(els.masterOpenToggle, manualOpen);
+
+    if (manualOpen && schedule.isWithinHours) {
       els.masterStatusDot.className = 'h-2.5 w-2.5 rounded-full bg-emerald-400';
-      els.masterStatusDesc.textContent = 'ABIERTO · Los clientes pueden armar y enviar pedidos por WhatsApp.';
+      els.masterStatusDesc.textContent =
+        'ABIERTO AHORA · Dentro del horario (Lun–Vie 9:00 a.m. – 6:00 p.m.). Los clientes pueden pedir.';
       els.masterStatusDesc.className = 'text-xs text-emerald-300 mt-0.5 font-medium';
+    } else if (manualOpen && !schedule.isWithinHours) {
+      els.masterStatusDot.className = 'h-2.5 w-2.5 rounded-full bg-japi-yellow';
+      els.masterStatusDesc.textContent =
+        `AUTOMÁTICO · Fuera de horario (${schedule.nextOpenText}). El menú se abrirá solo en horario Lun–Vie 9:00–18:00.`;
+      els.masterStatusDesc.className = 'text-xs text-japi-yellow mt-0.5 font-medium';
     } else {
       els.masterStatusDot.className = 'h-2.5 w-2.5 rounded-full bg-red-500';
-      els.masterStatusDesc.textContent = 'CERRADO · Los botones de pedido están deshabilitados en el menú.';
+      els.masterStatusDesc.textContent =
+        'CERRADO MANUALMENTE · Los pedidos están bloqueados incluso dentro del horario habitual.';
       els.masterStatusDesc.className = 'text-xs text-red-300 mt-0.5 font-medium';
     }
 

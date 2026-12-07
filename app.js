@@ -286,8 +286,24 @@
     els.loadingSkeleton.classList.add('hidden');
   }
 
+  function getStoreOpenStatus() {
+    const manualOpen = Boolean(state.config.local_abierto);
+    const schedule =
+      typeof getBusinessScheduleStatus === 'function'
+        ? getBusinessScheduleStatus()
+        : { isWithinHours: true, nextOpenText: 'Abre Lunes a Viernes 9:00 a.m.' };
+
+    const isOpen = manualOpen && schedule.isWithinHours;
+    return {
+      isOpen,
+      closedByManual: !manualOpen,
+      closedBySchedule: manualOpen && !schedule.isWithinHours,
+      nextOpenText: schedule.nextOpenText
+    };
+  }
+
   function renderStatusBanner() {
-    const isOpen = Boolean(state.config.local_abierto);
+    const { isOpen, closedByManual, nextOpenText } = getStoreOpenStatus();
     const notice = (state.config.aviso_dia || '').trim();
 
     if (isOpen) {
@@ -304,7 +320,9 @@
         'mt-3.5 rounded-2xl border border-red-500/35 bg-red-950/45 px-3.5 py-2.5 transition-colors';
       els.statusDot.className =
         'relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 shrink-0';
-      els.statusLabel.textContent = 'Cerrado por el momento';
+      els.statusLabel.textContent = closedByManual
+        ? 'Cerrado por el momento'
+        : `Cerrado · ${nextOpenText}`;
       els.statusLabel.className =
         'text-xs font-extrabold uppercase tracking-wider text-red-300';
       els.closedAlert.classList.remove('hidden');
@@ -375,7 +393,7 @@
 
   function renderMenu() {
     const list = getFilteredProducts();
-    const isOpen = Boolean(state.config.local_abierto);
+    const { isOpen } = getStoreOpenStatus();
 
     els.sectionTitle.textContent =
       state.selectedCategory === 'Todos' ? 'Menú completo' : state.selectedCategory;
@@ -517,8 +535,14 @@
   }
 
   function addToCart(productId) {
-    if (!state.config.local_abierto) {
-      showToast('El local está cerrado en este momento.', 'error');
+    const { isOpen, closedByManual, nextOpenText } = getStoreOpenStatus();
+    if (!isOpen) {
+      showToast(
+        closedByManual
+          ? 'El local está cerrado en este momento.'
+          : `Estamos fuera de horario (${nextOpenText}).`,
+        'error'
+      );
       return;
     }
 
@@ -595,8 +619,9 @@
     els.floatingCartTotal.textContent = formatMXN(total);
 
     if (count > 0) {
+      const { isOpen } = getStoreOpenStatus();
       els.floatingCart.classList.remove('cart-hidden');
-      els.floatingCartSubtitle.textContent = state.config.local_abierto
+      els.floatingCartSubtitle.textContent = isOpen
         ? 'Para recoger · Pago en efectivo'
         : 'Local cerrado por el momento';
     } else {
@@ -606,8 +631,9 @@
 
   function renderCartModalItems() {
     const { total } = getCartTotals();
+    const { isOpen } = getStoreOpenStatus();
     els.cartModalTotal.textContent = formatMXNExact(total);
-    els.confirmWhatsappBtn.disabled = !state.config.local_abierto || state.cart.length === 0;
+    els.confirmWhatsappBtn.disabled = !isOpen || state.cart.length === 0;
 
     if (state.cart.length === 0) {
       els.cartItemsList.innerHTML = `
@@ -763,8 +789,14 @@
   }
 
   function handleConfirmOrder() {
-    if (!state.config.local_abierto) {
-      showToast('El local está cerrado en este momento.', 'error');
+    const { isOpen, closedByManual, nextOpenText } = getStoreOpenStatus();
+    if (!isOpen) {
+      showToast(
+        closedByManual
+          ? 'El local está cerrado en este momento.'
+          : `Estamos fuera de horario (${nextOpenText}).`,
+        'error'
+      );
       return;
     }
     if (state.cart.length === 0) {
@@ -930,4 +962,17 @@
   loadPersistedData();
   bindEvents();
   fetchData();
+
+  // Revisa el horario cada 30 segundos para abrir/cerrar automáticamente a las 9:00 a.m. y 6:00 p.m.
+  let lastAutoOpenState = null;
+  setInterval(() => {
+    const currentOpen = getStoreOpenStatus().isOpen;
+    if (lastAutoOpenState !== null && lastAutoOpenState !== currentOpen) {
+      renderStatusBanner();
+      renderMenu();
+      renderFloatingCart();
+      renderCartModalItems();
+    }
+    lastAutoOpenState = currentOpen;
+  }, 30000);
 })();
