@@ -89,6 +89,106 @@ function getBusinessScheduleStatus(now = new Date()) {
   return { isWithinHours, nextOpenText, day, hour, minute };
 }
 
+// Normaliza de forma segura el campo JSONB `opciones` de un platillo
+function normalizeProductOptions(raw) {
+  let list = raw;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+
+  return list
+    .filter((g) => g && typeof g === 'object' && Array.isArray(g.items) && g.items.length > 0)
+    .map((g) => ({
+      titulo: String(g.titulo || 'Opciones').trim(),
+      obligatorio: Boolean(g.obligatorio),
+      multiple: Boolean(g.multiple),
+      items: g.items
+        .filter((it) => it && typeof it === 'object' && String(it.nombre || '').trim())
+        .map((it) => ({
+          nombre: String(it.nombre).trim(),
+          extra: Math.max(0, Number(it.extra) || 0),
+          disponible: it.disponible !== false
+        }))
+    }))
+    .filter((g) => g.items.length > 0);
+}
+
+// Plantillas rápidas de submenús para el panel de dueños
+const OPTION_TEMPLATES = {
+  aguas: {
+    titulo: 'Elige tu sabor de agua',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Taro cremosa', extra: 0, disponible: true },
+      { nombre: 'Horchata', extra: 0, disponible: true },
+      { nombre: 'Jamaica', extra: 0, disponible: true },
+      { nombre: 'Limón con chía', extra: 0, disponible: true },
+      { nombre: 'Fresa con crema', extra: 5, disponible: true }
+    ]
+  },
+  frappes: {
+    titulo: 'Elige tu sabor de frappé',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Oreo', extra: 0, disponible: true },
+      { nombre: 'Mazapán', extra: 0, disponible: true },
+      { nombre: 'Moka', extra: 0, disponible: true },
+      { nombre: 'Cajeta', extra: 0, disponible: true },
+      { nombre: 'Fresa', extra: 0, disponible: true },
+      { nombre: 'Taro', extra: 5, disponible: true }
+    ]
+  },
+  jugos: {
+    titulo: 'Elige tu jugo',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Naranja', extra: 0, disponible: true },
+      { nombre: 'Verde (nopal, piña y apio)', extra: 5, disponible: true },
+      { nombre: 'Zanahoria', extra: 0, disponible: true },
+      { nombre: 'Toronja', extra: 0, disponible: true },
+      { nombre: 'Betabel con naranja', extra: 5, disponible: true }
+    ]
+  },
+  tamanos: {
+    titulo: 'Tamaño',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Mediano (500 ml)', extra: 0, disponible: true },
+      { nombre: 'Grande / Litro', extra: 15, disponible: true }
+    ]
+  },
+  salsas: {
+    titulo: 'Elige tu salsa',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Salsa verde', extra: 0, disponible: true },
+      { nombre: 'Salsa roja', extra: 0, disponible: true },
+      { nombre: 'Divorciados (ambas)', extra: 5, disponible: true }
+    ]
+  },
+  proteina: {
+    titulo: 'Acompañamiento / Proteína',
+    obligatorio: true,
+    multiple: false,
+    items: [
+      { nombre: 'Sencillos', extra: 0, disponible: true },
+      { nombre: 'Con huevo estrellado', extra: 10, disponible: true },
+      { nombre: 'Con pollo deshebrado', extra: 15, disponible: true },
+      { nombre: 'Con bistec', extra: 25, disponible: true }
+    ]
+  }
+};
+
 // Crea y expone el cliente de Supabase si está configurado
 let supabaseClient = null;
 if (typeof window !== 'undefined' && window.supabase && isSupabaseConfigured()) {
@@ -111,7 +211,19 @@ const DEMO_PRODUCTS = [
     categoria: 'Especialidades',
     imagen_url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: true
+    destacado: true,
+    opciones: [
+      {
+        titulo: 'Extras opcionales',
+        obligatorio: false,
+        multiple: true,
+        items: [
+          { nombre: 'Extra quesillo', extra: 15, disponible: true },
+          { nombre: 'Extra tocino', extra: 15, disponible: true },
+          { nombre: 'Con papas a la francesa', extra: 25, disponible: true }
+        ]
+      }
+    ]
   },
   {
     id: 2,
@@ -121,7 +233,8 @@ const DEMO_PRODUCTS = [
     categoria: 'Especialidades',
     imagen_url: 'https://images.unsplash.com/photo-1619740455993-9e612b1af08a?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: true
+    destacado: true,
+    opciones: []
   },
   {
     id: 3,
@@ -131,7 +244,19 @@ const DEMO_PRODUCTS = [
     categoria: 'Tacos y Antojitos',
     imagen_url: 'https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: true
+    destacado: true,
+    opciones: [
+      {
+        titulo: 'Preparación',
+        obligatorio: true,
+        multiple: false,
+        items: [
+          { nombre: 'Con todo (piña, cilantro y cebolla)', extra: 0, disponible: true },
+          { nombre: 'Sin cebolla', extra: 0, disponible: true },
+          { nombre: 'Sin piña', extra: 0, disponible: true }
+        ]
+      }
+    ]
   },
   {
     id: 4,
@@ -141,7 +266,8 @@ const DEMO_PRODUCTS = [
     categoria: 'Tacos y Antojitos',
     imagen_url: 'https://images.unsplash.com/photo-1613514785940-daed07799d9b?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: false
+    destacado: false,
+    opciones: [OPTION_TEMPLATES.salsas]
   },
   {
     id: 5,
@@ -151,26 +277,40 @@ const DEMO_PRODUCTS = [
     categoria: 'Desayunos',
     imagen_url: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: true
+    destacado: true,
+    opciones: [OPTION_TEMPLATES.salsas, OPTION_TEMPLATES.proteina]
   },
   {
     id: 6,
     nombre: 'Agua de Taro',
-    descripcion: 'Refrescante y cremosa agua de taro preparada al día (500 ml). Suave, dulce y perfecta para acompañar tu comida.',
+    descripcion: 'Refrescante y cremosa agua preparada al día. Elige tu sabor favorito y el tamaño.',
     precio: 40,
     categoria: 'Bebidas',
     imagen_url: 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=800&q=80',
     disponible: true,
-    destacado: true
+    destacado: true,
+    opciones: [OPTION_TEMPLATES.aguas, OPTION_TEMPLATES.tamanos]
   },
   {
     id: 7,
     nombre: 'Frappé',
-    descripcion: 'Bebida helada y cremosa batida al momento (moka, oreo o mazapán) coronada con crema batida.',
+    descripcion: 'Bebida helada y cremosa batida al momento, coronada con crema batida. Elige tu sabor favorito.',
     precio: 55,
     categoria: 'Bebidas',
     imagen_url: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=800&q=80',
-    disponible: false,
-    destacado: false
+    disponible: true,
+    destacado: false,
+    opciones: [OPTION_TEMPLATES.frappes, OPTION_TEMPLATES.tamanos]
+  },
+  {
+    id: 8,
+    nombre: 'Jugos Naturales',
+    descripcion: 'Jugo recién exprimido al momento. Elige tu combinación favorita y el tamaño.',
+    precio: 40,
+    categoria: 'Bebidas',
+    imagen_url: 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80',
+    disponible: true,
+    destacado: false,
+    opciones: [OPTION_TEMPLATES.jugos, OPTION_TEMPLATES.tamanos]
   }
 ];

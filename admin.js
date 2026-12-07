@@ -13,7 +13,8 @@
     selectedCategory: 'Todos',
     searchQuery: '',
     pendingDeleteId: null,
-    isUploadingImage: false
+    isUploadingImage: false,
+    editingOptions: [] // Array de grupos de opciones en edición dentro del modal
   };
 
   const els = {
@@ -69,6 +70,9 @@
     prodDescription: document.getElementById('prod-description'),
     prodAvailableToggle: document.getElementById('prod-available-toggle'),
     prodFeaturedToggle: document.getElementById('prod-featured-toggle'),
+    optionTemplateButtons: document.getElementById('option-template-buttons'),
+    addCustomOptionGroupBtn: document.getElementById('add-custom-option-group-btn'),
+    adminOptionsEditor: document.getElementById('admin-options-editor'),
     saveProductBtn: document.getElementById('save-product-btn'),
 
     // Delete modal
@@ -272,7 +276,7 @@
     if (!supabaseClient) return;
 
     try {
-      const [configRes, productsRes] = await Promise.all([
+      let [configRes, productsRes] = await Promise.all([
         supabaseClient
           .from('configuracion')
           .select('id, local_abierto, aviso_dia')
@@ -280,16 +284,27 @@
           .maybeSingle(),
         supabaseClient
           .from('productos')
-          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
           .order('categoria', { ascending: true })
           .order('nombre', { ascending: true })
       ]);
+
+      if (productsRes.error && /opciones/i.test(productsRes.error.message || '')) {
+        productsRes = await supabaseClient
+          .from('productos')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado')
+          .order('categoria', { ascending: true })
+          .order('nombre', { ascending: true });
+      }
 
       if (configRes.error) throw configRes.error;
       if (productsRes.error) throw productsRes.error;
 
       state.config = configRes.data || { id: 1, local_abierto: true, aviso_dia: '' };
-      state.products = productsRes.data || [];
+      state.products = (productsRes.data || []).map((p) => ({
+        ...p,
+        opciones: typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : []
+      }));
 
       renderConfigCard();
       renderCategoryFilters();
@@ -448,6 +463,9 @@
     els.adminProductsList.innerHTML = list
       .map((p) => {
         const isAvailable = Boolean(p.disponible);
+        const optGroups =
+          typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : [];
+        const optItemsCount = optGroups.reduce((sum, g) => sum + g.items.length, 0);
         return `
           <article class="card-surface rounded-2xl p-3.5 flex flex-col gap-3 ${
             isAvailable ? '' : 'opacity-75 border-red-500/20'
@@ -468,7 +486,14 @@
                   <h3 class="font-display font-bold text-base text-white truncate">${escapeHtml(p.nombre)}</h3>
                   ${p.destacado ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">⭐</span>` : ''}
                 </div>
-                <p class="text-[11px] text-stone-400 truncate">${escapeHtml(p.categoria)}</p>
+                <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <p class="text-[11px] text-stone-400 truncate">${escapeHtml(p.categoria)}</p>
+                  ${
+                    optGroups.length > 0
+                      ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-japi-yellow/15 border border-japi-yellow/30 text-japi-yellow font-semibold">✨ ${optItemsCount} opciones</span>`
+                      : ''
+                  }
+                </div>
                 <p class="font-display font-extrabold text-base text-japi-yellow mt-0.5">${formatMXN(p.precio)}</p>
               </div>
 
@@ -568,6 +593,145 @@
     }
   }
 
+  function cloneOptions(options) {
+    return JSON.parse(JSON.stringify(options || []));
+  }
+
+  function renderAdminOptionsEditor() {
+    if (!state.editingOptions.length) {
+      els.adminOptionsEditor.innerHTML = `
+        <div class="rounded-2xl border border-dashed border-white/10 bg-stone-900/50 px-3.5 py-4 text-center text-xs text-stone-400">
+          Sin submenú (el cliente agrega directo con "+ Agregar"). Toca una plantilla arriba si quieres agregar sabores, tamaños o extras.
+        </div>
+      `;
+      return;
+    }
+
+    els.adminOptionsEditor.innerHTML = state.editingOptions
+      .map((group, gIdx) => {
+        const itemsRows = (group.items || [])
+          .map((item, iIdx) => {
+            const avail = item.disponible !== false;
+            return `
+              <div class="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  data-opt-field="item-nombre"
+                  data-g="${gIdx}"
+                  data-i="${iIdx}"
+                  value="${escapeHtml(item.nombre || '')}"
+                  placeholder="Ej. Oreo, Naranja, Grande..."
+                  class="flex-1 min-w-0 h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+                />
+                <div class="relative w-20 shrink-0">
+                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">+$</span>
+                  <input
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="1"
+                    data-opt-field="item-extra"
+                    data-g="${gIdx}"
+                    data-i="${iIdx}"
+                    value="${Number(item.extra) || 0}"
+                    aria-label="Costo extra"
+                    class="w-full h-9 pl-6 pr-1.5 rounded-lg bg-stone-950 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-opt-action="toggle-item-avail"
+                  data-g="${gIdx}"
+                  data-i="${iIdx}"
+                  title="${avail ? 'Disponible (toca para agotar)' : 'Agotado (toca para activar)'}"
+                  class="h-9 px-2 rounded-lg border text-[10px] font-bold shrink-0 transition ${
+                    avail
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                      : 'bg-red-500/15 border-red-500/35 text-red-300'
+                  }"
+                >
+                  ${avail ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  data-opt-action="remove-item"
+                  data-g="${gIdx}"
+                  data-i="${iIdx}"
+                  aria-label="Quitar opción"
+                  class="h-9 w-8 rounded-lg bg-stone-950 border border-white/10 text-stone-400 hover:text-red-400 flex items-center justify-center shrink-0 transition"
+                >✕</button>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="rounded-2xl bg-stone-900/90 border border-japi-yellow/20 p-3 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                data-opt-field="group-titulo"
+                data-g="${gIdx}"
+                value="${escapeHtml(group.titulo || '')}"
+                placeholder="Título del grupo (ej. Elige tu sabor)"
+                class="flex-1 h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs font-bold text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+              />
+              <button
+                type="button"
+                data-opt-action="remove-group"
+                data-g="${gIdx}"
+                aria-label="Eliminar grupo"
+                class="h-9 px-2.5 rounded-lg bg-red-950/50 border border-red-500/30 text-[11px] font-semibold text-red-300 hover:bg-red-950 transition shrink-0"
+              >
+                Quitar
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-opt-action="toggle-required"
+                data-g="${gIdx}"
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                  group.obligatorio
+                    ? 'bg-japi-orange/20 border-japi-orange/50 text-ember-400'
+                    : 'bg-stone-950 border-white/10 text-stone-400'
+                }"
+              >
+                ${group.obligatorio ? '● Obligatorio' : '○ Opcional'}
+              </button>
+              <button
+                type="button"
+                data-opt-action="toggle-multiple"
+                data-g="${gIdx}"
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                  group.multiple
+                    ? 'bg-japi-yellow/20 border-japi-yellow/50 text-japi-yellow'
+                    : 'bg-stone-950 border-white/10 text-stone-400'
+                }"
+              >
+                ${group.multiple ? '☑ Varias opciones' : '◉ Solo 1 opción'}
+              </button>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              ${itemsRows}
+            </div>
+
+            <button
+              type="button"
+              data-opt-action="add-item"
+              data-g="${gIdx}"
+              class="w-full h-9 rounded-xl border border-dashed border-japi-yellow/35 text-xs font-bold text-japi-yellow hover:bg-japi-yellow/10 transition"
+            >
+              + Agregar sabor / opción
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   function openProductModal(product = null) {
     els.productForm.reset();
     els.prodImageFile.value = '';
@@ -585,6 +749,9 @@
       setSwitchState(els.prodAvailableToggle, Boolean(product.disponible));
       setSwitchState(els.prodFeaturedToggle, Boolean(product.destacado));
       updateImagePreview(product.imagen_url || '');
+      state.editingOptions = cloneOptions(
+        typeof normalizeProductOptions === 'function' ? normalizeProductOptions(product.opciones) : []
+      );
     } else {
       els.productModalTitle.textContent = 'Nuevo platillo';
       els.prodId.value = '';
@@ -593,8 +760,10 @@
       setSwitchState(els.prodAvailableToggle, true);
       setSwitchState(els.prodFeaturedToggle, false);
       updateImagePreview('');
+      state.editingOptions = [];
     }
 
+    renderAdminOptionsEditor();
     els.productModal.classList.remove('hidden-sheet');
     document.body.style.overflow = 'hidden';
   }
@@ -658,6 +827,11 @@
     if (!supabaseClient || state.isUploadingImage) return;
 
     const id = els.prodId.value.trim();
+    const cleanedOptions =
+      typeof normalizeProductOptions === 'function'
+        ? normalizeProductOptions(state.editingOptions)
+        : [];
+
     const payload = {
       nombre: els.prodName.value.trim(),
       precio: Number(els.prodPrice.value),
@@ -665,7 +839,8 @@
       descripcion: els.prodDescription.value.trim(),
       imagen_url: els.prodImageUrl.value.trim(),
       disponible: getSwitchState(els.prodAvailableToggle),
-      destacado: getSwitchState(els.prodFeaturedToggle)
+      destacado: getSwitchState(els.prodFeaturedToggle),
+      opciones: cleanedOptions
     };
 
     if (!payload.nombre || Number.isNaN(payload.precio) || payload.precio < 0) {
@@ -705,7 +880,11 @@
       closeProductModal();
     } catch (err) {
       console.error('Error al guardar platillo:', err);
-      showToast('No se pudo guardar el platillo.', 'error');
+      if (/opciones/i.test(err?.message || '')) {
+        showToast('Ejecuta el schema.sql actualizado en Supabase para activar los submenús.', 'error');
+      } else {
+        showToast('No se pudo guardar el platillo.', 'error');
+      }
     } finally {
       els.saveProductBtn.disabled = false;
       els.saveProductBtn.textContent = 'Guardar platillo';
@@ -817,6 +996,70 @@
     });
     els.prodFeaturedToggle.addEventListener('click', () => {
       setSwitchState(els.prodFeaturedToggle, !getSwitchState(els.prodFeaturedToggle));
+    });
+
+    // Plantillas rápidas de submenús de opciones
+    els.optionTemplateButtons.addEventListener('click', (e) => {
+      const tplBtn = e.target.closest('button[data-template]');
+      if (!tplBtn || typeof OPTION_TEMPLATES === 'undefined') return;
+      const tpl = OPTION_TEMPLATES[tplBtn.dataset.template];
+      if (!tpl) return;
+      state.editingOptions.push(cloneOptions(tpl));
+      renderAdminOptionsEditor();
+    });
+
+    els.addCustomOptionGroupBtn.addEventListener('click', () => {
+      state.editingOptions.push({
+        titulo: 'Elige tu opción',
+        obligatorio: true,
+        multiple: false,
+        items: [{ nombre: '', extra: 0, disponible: true }]
+      });
+      renderAdminOptionsEditor();
+    });
+
+    // Eventos del editor visual de opciones (inputs y botones)
+    els.adminOptionsEditor.addEventListener('input', (e) => {
+      const el = e.target;
+      const field = el.dataset.optField;
+      if (!field) return;
+      const gIdx = Number(el.dataset.g);
+      const iIdx = Number(el.dataset.i);
+      const group = state.editingOptions[gIdx];
+      if (!group) return;
+
+      if (field === 'group-titulo') {
+        group.titulo = el.value;
+      } else if (field === 'item-nombre' && group.items[iIdx]) {
+        group.items[iIdx].nombre = el.value;
+      } else if (field === 'item-extra' && group.items[iIdx]) {
+        group.items[iIdx].extra = Math.max(0, Number(el.value) || 0);
+      }
+    });
+
+    els.adminOptionsEditor.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-opt-action]');
+      if (!btn) return;
+      const action = btn.dataset.optAction;
+      const gIdx = Number(btn.dataset.g);
+      const iIdx = Number(btn.dataset.i);
+      const group = state.editingOptions[gIdx];
+      if (!group) return;
+
+      if (action === 'remove-group') {
+        state.editingOptions.splice(gIdx, 1);
+      } else if (action === 'toggle-required') {
+        group.obligatorio = !group.obligatorio;
+      } else if (action === 'toggle-multiple') {
+        group.multiple = !group.multiple;
+      } else if (action === 'add-item') {
+        group.items.push({ nombre: '', extra: 0, disponible: true });
+      } else if (action === 'remove-item') {
+        group.items.splice(iIdx, 1);
+      } else if (action === 'toggle-item-avail' && group.items[iIdx]) {
+        group.items[iIdx].disponible = group.items[iIdx].disponible === false;
+      }
+      renderAdminOptionsEditor();
     });
 
     els.productForm.addEventListener('submit', handleSaveProduct);

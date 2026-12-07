@@ -446,6 +446,34 @@
           </div>
         </div>
 
+        <!-- Submenú de Sabores / Opciones / Tamaños -->
+        <div class="pt-3 border-t border-white/10 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-japi-yellow">
+                Submenú de sabores / opciones
+              </p>
+              <p class="text-[11px] text-stone-400 mt-0.5">
+                Si agregas grupos (sabores, tamaños, salsas), el cliente elegirá antes de agregar al carrito.
+              </p>
+            </div>
+          </div>
+
+          <!-- Plantillas rápidas 1-tap -->
+          <div id="option-template-buttons" class="flex flex-wrap gap-1.5">
+            <button type="button" data-template="aguas" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 🧋 Aguas</button>
+            <button type="button" data-template="frappes" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 🥤 Frappés</button>
+            <button type="button" data-template="jugos" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 🍊 Jugos</button>
+            <button type="button" data-template="tamanos" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 📏 Tamaños</button>
+            <button type="button" data-template="salsas" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 🌶️ Salsas</button>
+            <button type="button" data-template="proteina" class="px-2.5 py-1.5 rounded-lg bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/25 text-[11px] font-semibold text-stone-200 active:scale-95 transition">+ 🍗 Proteína</button>
+            <button type="button" id="add-custom-option-group-btn" class="px-2.5 py-1.5 rounded-lg bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/45 text-[11px] font-bold text-japi-yellow active:scale-95 transition">+ Grupo vacío</button>
+          </div>
+
+          <!-- Lista editable de grupos -->
+          <div id="admin-options-editor" class="space-y-3"></div>
+        </div>
+
         <!-- Botones de acción -->
         <div class="pt-3 flex items-center gap-2.5">
           <button

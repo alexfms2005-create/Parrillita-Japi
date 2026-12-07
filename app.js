@@ -25,12 +25,18 @@
     products: [],
     selectedCategory: 'Todos',
     searchQuery: '',
-    cart: [], // [{ id, nombre, precio, imagen_url, quantity }]
+    cart: [], // [{ cartKey, id, nombre, precio, basePrecio, imagen_url, quantity, selectedOptions, itemNote }]
     customerName: '',
     notes: '',
     pickupMode: '20', // '15', '20', '30', '45', '60', 'custom'
     customPickupTime: '',
-    isDemoMode: false
+    isDemoMode: false,
+    optionsModal: {
+      product: null,
+      selections: {}, // { [groupIdx]: Set<itemIdx> }
+      quantity: 1,
+      note: ''
+    }
   };
 
   // Referencias al DOM
@@ -72,7 +78,22 @@
     pickupPreview: document.getElementById('pickup-preview'),
     cartModalTotal: document.getElementById('cart-modal-total'),
     cartClosedWarning: document.getElementById('cart-closed-warning'),
-    confirmWhatsappBtn: document.getElementById('confirm-whatsapp-btn')
+    confirmWhatsappBtn: document.getElementById('confirm-whatsapp-btn'),
+
+    // Modal de opciones / submenú por platillo
+    optionsModal: document.getElementById('product-options-modal'),
+    closeOptionsModalBtn: document.getElementById('close-options-modal-btn'),
+    optionsModalImg: document.getElementById('options-modal-img'),
+    optionsModalTitle: document.getElementById('options-modal-title'),
+    optionsModalDesc: document.getElementById('options-modal-desc'),
+    optionsModalBasePrice: document.getElementById('options-modal-base-price'),
+    optionsGroupsContainer: document.getElementById('options-groups-container'),
+    optionsItemNote: document.getElementById('options-item-note'),
+    optionsQtyDec: document.getElementById('options-qty-dec'),
+    optionsQtyVal: document.getElementById('options-qty-val'),
+    optionsQtyInc: document.getElementById('options-qty-inc'),
+    optionsAddBtn: document.getElementById('options-add-btn'),
+    optionsAddTotal: document.getElementById('options-add-total')
   };
 
   // =========================================================================
@@ -147,9 +168,18 @@
     try {
       const savedCart = JSON.parse(localStorage.getItem(STORAGE_KEYS.CART) || '[]');
       if (Array.isArray(savedCart)) {
-        state.cart = savedCart.filter(
-          (item) => item && item.id != null && Number(item.quantity) > 0
-        );
+        state.cart = savedCart
+          .filter((item) => item && item.id != null && Number(item.quantity) > 0)
+          .map((item) => {
+            const selectedOptions = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+            const itemNote = String(item.itemNote || '').trim();
+            return {
+              ...item,
+              selectedOptions,
+              itemNote,
+              cartKey: item.cartKey || buildCartKey(item.id, selectedOptions, itemNote)
+            };
+          });
       }
     } catch {
       state.cart = [];
@@ -196,6 +226,22 @@
     }
   }
 
+  function buildCartKey(productId, selectedOptions = [], itemNote = '') {
+    const optsKey = selectedOptions
+      .map((o) => `${o.group || ''}:${o.nombre}:${Number(o.extra) || 0}`)
+      .sort()
+      .join('|');
+    const noteKey = String(itemNote || '').trim().toLowerCase();
+    return `${String(productId)}::${optsKey}::${noteKey}`;
+  }
+
+  function getProductOptions(product) {
+    if (!product) return [];
+    return typeof normalizeProductOptions === 'function'
+      ? normalizeProductOptions(product.opciones)
+      : [];
+  }
+
   // Sincronizar carrito contra los productos reales cargados (precios y disponibilidad actual)
   function reconcileCartWithMenu() {
     if (!state.products.length || !state.cart.length) return;
@@ -210,11 +256,16 @@
           removedCount += 1;
           return null;
         }
+        const selectedOptions = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+        const extrasTotal = selectedOptions.reduce((sum, opt) => sum + (Number(opt.extra) || 0), 0);
+        const unitPrice = Number(fresh.precio) + extrasTotal;
         return {
           ...item,
           nombre: fresh.nombre,
-          precio: Number(fresh.precio),
-          imagen_url: fresh.imagen_url
+          basePrecio: Number(fresh.precio),
+          precio: unitPrice,
+          imagen_url: fresh.imagen_url,
+          cartKey: item.cartKey || buildCartKey(fresh.id, selectedOptions, item.itemNote)
         };
       })
       .filter(Boolean);
@@ -240,7 +291,7 @@
     }
 
     try {
-      const [configRes, productsRes] = await Promise.all([
+      let [configRes, productsRes] = await Promise.all([
         supabaseClient
           .from('configuracion')
           .select('id, local_abierto, aviso_dia')
@@ -248,16 +299,28 @@
           .maybeSingle(),
         supabaseClient
           .from('productos')
-          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones')
           .order('destacado', { ascending: false })
           .order('nombre', { ascending: true })
       ]);
+
+      // Compatibilidad si aún no se ejecuta la migración de la columna `opciones`
+      if (productsRes.error && /opciones/i.test(productsRes.error.message || '')) {
+        productsRes = await supabaseClient
+          .from('productos')
+          .select('id, nombre, descripcion, precio, categoria, imagen_url, disponible, destacado')
+          .order('destacado', { ascending: false })
+          .order('nombre', { ascending: true });
+      }
 
       if (configRes.error) throw configRes.error;
       if (productsRes.error) throw productsRes.error;
 
       state.config = configRes.data || { local_abierto: true, aviso_dia: '' };
-      state.products = productsRes.data || [];
+      state.products = (productsRes.data || []).map((p) => ({
+        ...p,
+        opciones: getProductOptions(p)
+      }));
       reconcileCartWithMenu();
       renderAll();
     } catch (err) {
@@ -387,8 +450,9 @@
   }
 
   function getCartItemQuantity(productId) {
-    const found = state.cart.find((item) => String(item.id) === String(productId));
-    return found ? found.quantity : 0;
+    return state.cart
+      .filter((item) => String(item.id) === String(productId))
+      .reduce((sum, item) => sum + item.quantity, 0);
   }
 
   function renderMenu() {
@@ -412,6 +476,8 @@
       .map((product) => {
         const qty = getCartItemQuantity(product.id);
         const available = Boolean(product.disponible);
+        const options = getProductOptions(product);
+        const hasOptions = options.length > 0;
         const fallbackImg = getFallbackImageUrl();
         const imgSrc = product.imagen_url ? product.imagen_url : fallbackImg;
 
@@ -431,6 +497,27 @@
             >
               Local cerrado
             </button>
+          `;
+        } else if (hasOptions) {
+          actionHtml = `
+            <div class="inline-flex items-center gap-1.5">
+              ${
+                qty > 0
+                  ? `<span class="h-8 min-w-[2rem] px-2 rounded-lg bg-japi-yellow/20 border border-japi-yellow/45 text-japi-yellow text-xs font-extrabold flex items-center justify-center">×${qty}</span>`
+                  : ''
+              }
+              <button
+                type="button"
+                data-action="customize"
+                data-id="${escapeHtml(product.id)}"
+                class="h-9 px-3.5 rounded-xl bg-ember-500 hover:bg-ember-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1 shadow-md shadow-ember-600/20 active:scale-95 transition"
+              >
+                <span>${qty > 0 ? '+ Otro' : 'Elegir'}</span>
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 18 6-6-6-6"/>
+                </svg>
+              </button>
+            </div>
           `;
         } else if (qty > 0) {
           actionHtml = `
@@ -466,9 +553,15 @@
           `;
         }
 
+        const firstGroupHint = hasOptions ? options[0].titulo : '';
+
         return `
-          <article class="card-surface rounded-2xl p-3 flex gap-3.5 relative overflow-hidden transition ${
-            available ? 'hover:border-white/20' : 'opacity-60'
+          <article ${hasOptions && available && isOpen ? `data-card-customize="${escapeHtml(product.id)}"` : ''} class="card-surface rounded-2xl p-3 flex gap-3.5 relative overflow-hidden transition ${
+            available
+              ? hasOptions && isOpen
+                ? 'hover:border-japi-yellow/45 cursor-pointer'
+                : 'hover:border-white/20'
+              : 'opacity-60'
           }">
             <!-- Foto del platillo -->
             <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-stone-900 shrink-0 ring-1 ring-white/10">
@@ -505,12 +598,22 @@
                 <p class="text-xs text-stone-400 mt-1 line-clamp-2 leading-relaxed">
                   ${escapeHtml(product.descripcion || product.categoria)}
                 </p>
+                ${
+                  hasOptions && available
+                    ? `<span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-japi-yellow/12 border border-japi-yellow/25 text-[10px] font-semibold text-japi-yellow">
+                         ✨ ${escapeHtml(firstGroupHint)}
+                       </span>`
+                    : ''
+                }
               </div>
 
               <div class="flex items-center justify-between gap-2 mt-2.5 pt-1">
-                <span class="font-display text-lg font-extrabold text-japi-yellow">
-                  ${formatMXN(product.precio)}
-                </span>
+                <div class="flex items-baseline gap-1">
+                  ${hasOptions ? `<span class="text-[10px] text-stone-400 font-medium">Desde</span>` : ''}
+                  <span class="font-display text-lg font-extrabold text-japi-yellow">
+                    ${formatMXN(product.precio)}
+                  </span>
+                </div>
                 ${actionHtml}
               </div>
             </div>
@@ -521,20 +624,10 @@
   }
 
   // =========================================================================
-  // Carrito de compras
+  // Modal de Opciones / Sabores por Platillo
   // =========================================================================
 
-  function getCartTotals() {
-    let count = 0;
-    let total = 0;
-    for (const item of state.cart) {
-      count += item.quantity;
-      total += Number(item.precio) * item.quantity;
-    }
-    return { count, total };
-  }
-
-  function addToCart(productId) {
+  function openOptionsModal(productId) {
     const { isOpen, closedByManual, nextOpenText } = getStoreOpenStatus();
     if (!isOpen) {
       showToast(
@@ -552,16 +645,275 @@
       return;
     }
 
-    const existing = state.cart.find((item) => String(item.id) === String(productId));
+    const groups = getProductOptions(product);
+    if (groups.length === 0) {
+      addToCart(product.id);
+      return;
+    }
+
+    const selections = {};
+    groups.forEach((group, gIdx) => {
+      selections[gIdx] = new Set();
+      // Si el grupo es obligatorio y solo tiene 1 opción disponible, la preseleccionamos
+      const availableIndices = group.items
+        .map((it, idx) => (it.disponible ? idx : -1))
+        .filter((idx) => idx !== -1);
+      if (group.obligatorio && availableIndices.length === 1) {
+        selections[gIdx].add(availableIndices[0]);
+      }
+    });
+
+    state.optionsModal = {
+      product,
+      selections,
+      quantity: 1,
+      note: ''
+    };
+
+    const fallbackImg = getFallbackImageUrl();
+    els.optionsModalImg.src = product.imagen_url || fallbackImg;
+    els.optionsModalImg.onerror = () => {
+      els.optionsModalImg.onerror = null;
+      els.optionsModalImg.src = fallbackImg;
+    };
+    els.optionsModalTitle.textContent = product.nombre;
+    els.optionsModalDesc.textContent = product.descripcion || product.categoria;
+    els.optionsModalBasePrice.textContent = `Precio base: ${formatMXN(product.precio)}`;
+    els.optionsItemNote.value = '';
+    els.optionsQtyVal.textContent = '1';
+
+    renderOptionsModalGroups();
+    updateOptionsModalTotal();
+
+    els.optionsModal.classList.remove('hidden-sheet');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeOptionsModal() {
+    els.optionsModal.classList.add('hidden-sheet');
+    document.body.style.overflow = '';
+    state.optionsModal.product = null;
+  }
+
+  function getSelectedOptionsArray() {
+    const product = state.optionsModal.product;
+    if (!product) return [];
+    const groups = getProductOptions(product);
+    const chosen = [];
+
+    groups.forEach((group, gIdx) => {
+      const selectedSet = state.optionsModal.selections[gIdx] || new Set();
+      group.items.forEach((item, iIdx) => {
+        if (selectedSet.has(iIdx) && item.disponible) {
+          chosen.push({
+            group: group.titulo,
+            nombre: item.nombre,
+            extra: Number(item.extra) || 0
+          });
+        }
+      });
+    });
+
+    return chosen;
+  }
+
+  function updateOptionsModalTotal() {
+    const product = state.optionsModal.product;
+    if (!product) return;
+    const chosen = getSelectedOptionsArray();
+    const extrasSum = chosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
+    const unitPrice = Number(product.precio) + extrasSum;
+    const total = unitPrice * state.optionsModal.quantity;
+    els.optionsQtyVal.textContent = String(state.optionsModal.quantity);
+    els.optionsAddTotal.textContent = formatMXN(total);
+  }
+
+  function renderOptionsModalGroups() {
+    const product = state.optionsModal.product;
+    if (!product) return;
+    const groups = getProductOptions(product);
+
+    els.optionsGroupsContainer.innerHTML = groups
+      .map((group, gIdx) => {
+        const selectedSet = state.optionsModal.selections[gIdx] || new Set();
+        const badgeHtml = group.obligatorio
+          ? `<span class="px-2 py-0.5 rounded-full bg-japi-orange/20 border border-japi-orange/45 text-[10px] font-bold uppercase tracking-wider text-ember-400">Obligatorio</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-stone-800 border border-white/10 text-[10px] font-semibold uppercase tracking-wider text-stone-400">Opcional</span>`;
+        const ruleHint = group.multiple ? 'Puedes elegir varios' : 'Elige 1 opción';
+
+        const itemsHtml = group.items
+          .map((item, iIdx) => {
+            const isSelected = selectedSet.has(iIdx);
+            const isAvailable = item.disponible !== false;
+            const extra = Number(item.extra) || 0;
+
+            return `
+              <button
+                type="button"
+                data-opt-group="${gIdx}"
+                data-opt-item="${iIdx}"
+                ${!isAvailable ? 'disabled' : ''}
+                class="w-full min-h-[2.85rem] px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition active:scale-[0.99] ${
+                  !isAvailable
+                    ? 'bg-charcoal-900/50 border-white/5 opacity-50 cursor-not-allowed'
+                    : isSelected
+                      ? 'bg-japi-yellow/15 border-japi-yellow text-white shadow-sm shadow-japi-yellow/15'
+                      : 'bg-charcoal-900/90 border-white/10 text-stone-200 hover:border-japi-yellow/35'
+                }"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="h-5 w-5 ${group.multiple ? 'rounded-md' : 'rounded-full'} border-2 flex items-center justify-center shrink-0 transition ${
+                    isSelected
+                      ? 'border-japi-yellow bg-japi-yellow text-charcoal-950'
+                      : 'border-stone-500 bg-transparent'
+                  }">
+                    ${isSelected ? `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ''}
+                  </span>
+                  <span class="text-sm font-semibold truncate ${!isAvailable ? 'line-through text-stone-500' : ''}">
+                    ${escapeHtml(item.nombre)}
+                  </span>
+                </div>
+                <span class="text-xs font-bold shrink-0 ${
+                  !isAvailable
+                    ? 'text-red-400 uppercase text-[10px]'
+                    : extra > 0
+                      ? 'text-japi-yellow'
+                      : 'text-stone-400 font-medium'
+                }">
+                  ${!isAvailable ? 'Agotado' : extra > 0 ? `+${formatMXN(extra)}` : 'Incluido'}
+                </span>
+              </button>
+            `;
+          })
+          .join('');
+
+        return `
+          <div data-group-section="${gIdx}" class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display font-bold text-sm sm:text-base text-white">${escapeHtml(group.titulo)}</h3>
+                <p class="text-[11px] text-stone-400">${ruleHint}</p>
+              </div>
+              ${badgeHtml}
+            </div>
+            <div class="space-y-2">
+              ${itemsHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function toggleOptionItem(groupIdx, itemIdx) {
+    const product = state.optionsModal.product;
+    if (!product) return;
+    const groups = getProductOptions(product);
+    const group = groups[groupIdx];
+    if (!group) return;
+    const item = group.items[itemIdx];
+    if (!item || item.disponible === false) return;
+
+    const selectedSet = state.optionsModal.selections[groupIdx] || new Set();
+    if (group.multiple) {
+      if (selectedSet.has(itemIdx)) selectedSet.delete(itemIdx);
+      else selectedSet.add(itemIdx);
+    } else {
+      if (selectedSet.has(itemIdx) && !group.obligatorio) {
+        selectedSet.clear();
+      } else {
+        selectedSet.clear();
+        selectedSet.add(itemIdx);
+      }
+    }
+
+    state.optionsModal.selections[groupIdx] = selectedSet;
+    renderOptionsModalGroups();
+    updateOptionsModalTotal();
+  }
+
+  function confirmAddCustomizedProduct() {
+    const product = state.optionsModal.product;
+    if (!product) return;
+    const groups = getProductOptions(product);
+
+    // Validar grupos obligatorios
+    for (let gIdx = 0; gIdx < groups.length; gIdx += 1) {
+      const group = groups[gIdx];
+      const hasAnyAvailable = group.items.some((it) => it.disponible !== false);
+      const selectedSet = state.optionsModal.selections[gIdx] || new Set();
+      if (group.obligatorio && hasAnyAvailable && selectedSet.size === 0) {
+        showToast(`Selecciona una opción en "${group.titulo}".`, 'error');
+        const sectionEl = els.optionsGroupsContainer.querySelector(
+          `[data-group-section="${gIdx}"]`
+        );
+        if (sectionEl) sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+    }
+
+    const selectedOptions = getSelectedOptionsArray();
+    const itemNote = els.optionsItemNote.value.trim();
+    const quantity = state.optionsModal.quantity;
+
+    addToCart(product.id, { selectedOptions, itemNote, quantity });
+    closeOptionsModal();
+    showToast(`Agregado: ${product.nombre} ✅`, 'success');
+  }
+
+  // =========================================================================
+  // Carrito de compras
+  // =========================================================================
+
+  function getCartTotals() {
+    let count = 0;
+    let total = 0;
+    for (const item of state.cart) {
+      count += item.quantity;
+      total += Number(item.precio) * item.quantity;
+    }
+    return { count, total };
+  }
+
+  function addToCart(productId, custom = {}) {
+    const { isOpen, closedByManual, nextOpenText } = getStoreOpenStatus();
+    if (!isOpen) {
+      showToast(
+        closedByManual
+          ? 'El local está cerrado en este momento.'
+          : `Estamos fuera de horario (${nextOpenText}).`,
+        'error'
+      );
+      return;
+    }
+
+    const product = state.products.find((p) => String(p.id) === String(productId));
+    if (!product || !product.disponible) {
+      showToast('Este platillo se encuentra agotado.', 'error');
+      return;
+    }
+
+    const selectedOptions = Array.isArray(custom.selectedOptions) ? custom.selectedOptions : [];
+    const itemNote = String(custom.itemNote || '').trim();
+    const quantityToAdd = Math.max(1, Number(custom.quantity) || 1);
+    const extrasSum = selectedOptions.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
+    const unitPrice = Number(product.precio) + extrasSum;
+    const cartKey = buildCartKey(product.id, selectedOptions, itemNote);
+
+    const existing = state.cart.find((item) => item.cartKey === cartKey);
     if (existing) {
-      existing.quantity += 1;
+      existing.quantity += quantityToAdd;
     } else {
       state.cart.push({
+        cartKey,
         id: product.id,
         nombre: product.nombre,
-        precio: Number(product.precio),
+        basePrecio: Number(product.precio),
+        precio: unitPrice,
         imagen_url: product.imagen_url || '',
-        quantity: 1
+        selectedOptions,
+        itemNote,
+        quantity: quantityToAdd
       });
     }
 
@@ -571,8 +923,18 @@
     renderCartModalItems();
   }
 
-  function decrementCartItem(productId) {
-    const idx = state.cart.findIndex((item) => String(item.id) === String(productId));
+  function incrementCartEntry(cartKey) {
+    const item = state.cart.find((c) => c.cartKey === cartKey);
+    if (!item) return;
+    item.quantity += 1;
+    saveCart();
+    renderMenu();
+    renderFloatingCart();
+    renderCartModalItems();
+  }
+
+  function decrementCartEntry(cartKey) {
+    const idx = state.cart.findIndex((item) => item.cartKey === cartKey);
     if (idx === -1) return;
 
     if (state.cart[idx].quantity > 1) {
@@ -591,8 +953,19 @@
     }
   }
 
-  function removeCartItem(productId) {
-    state.cart = state.cart.filter((item) => String(item.id) !== String(productId));
+  function decrementCartItem(productId) {
+    const plainKey = buildCartKey(productId, [], '');
+    const exact = state.cart.find((item) => item.cartKey === plainKey);
+    if (exact) {
+      decrementCartEntry(exact.cartKey);
+      return;
+    }
+    const any = state.cart.find((item) => String(item.id) === String(productId));
+    if (any) decrementCartEntry(any.cartKey);
+  }
+
+  function removeCartEntry(cartKey) {
+    state.cart = state.cart.filter((item) => item.cartKey !== cartKey);
     saveCart();
     renderMenu();
     renderFloatingCart();
@@ -647,10 +1020,24 @@
     els.cartItemsList.innerHTML = state.cart
       .map((item) => {
         const subtotal = Number(item.precio) * item.quantity;
+        const optsSummary = (item.selectedOptions || [])
+          .map((o) => (Number(o.extra) > 0 ? `${o.nombre} (+${formatMXN(o.extra)})` : o.nombre))
+          .join(' · ');
+
         return `
           <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-stone-900/90 border border-white/5">
             <div class="min-w-0 flex-1">
               <p class="font-semibold text-sm text-white truncate">${escapeHtml(item.nombre)}</p>
+              ${
+                optsSummary
+                  ? `<p class="text-[11px] text-japi-yellow/90 mt-0.5 leading-snug">${escapeHtml(optsSummary)}</p>`
+                  : ''
+              }
+              ${
+                item.itemNote
+                  ? `<p class="text-[11px] text-stone-400 italic mt-0.5 leading-snug">Nota: ${escapeHtml(item.itemNote)}</p>`
+                  : ''
+              }
               <p class="text-xs text-stone-400 mt-0.5">
                 ${formatMXN(item.precio)} c/u · <span class="text-japi-yellow font-semibold">${formatMXN(subtotal)}</span>
               </p>
@@ -659,7 +1046,7 @@
               <button
                 type="button"
                 data-cart-action="dec"
-                data-id="${escapeHtml(item.id)}"
+                data-cart-key="${escapeHtml(item.cartKey)}"
                 aria-label="Restar"
                 class="h-8 w-8 rounded-lg bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center justify-center active:scale-90 transition"
               >−</button>
@@ -667,14 +1054,14 @@
               <button
                 type="button"
                 data-cart-action="inc"
-                data-id="${escapeHtml(item.id)}"
+                data-cart-key="${escapeHtml(item.cartKey)}"
                 aria-label="Sumar"
                 class="h-8 w-8 rounded-lg bg-ember-500 hover:bg-ember-600 text-white font-bold flex items-center justify-center active:scale-90 transition"
               >+</button>
               <button
                 type="button"
                 data-cart-action="remove"
-                data-id="${escapeHtml(item.id)}"
+                data-cart-key="${escapeHtml(item.cartKey)}"
                 aria-label="Eliminar producto"
                 class="h-8 w-8 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition ml-0.5"
               >
@@ -759,7 +1146,10 @@
     const itemLines = state.cart
       .map((item) => {
         const lineTotal = formatMXNExact(Number(item.precio) * item.quantity);
-        return `• ${item.quantity}x ${item.nombre} — ${lineTotal}`;
+        const optsList = (item.selectedOptions || []).map((o) => o.nombre).join(', ');
+        const optsPart = optsList ? ` (${optsList})` : '';
+        const notePart = item.itemNote ? ` [Nota: ${item.itemNote}]` : '';
+        return `• ${item.quantity}x ${item.nombre}${optsPart}${notePart} — ${lineTotal}`;
       })
       .join('\n');
 
@@ -867,17 +1257,48 @@
       renderMenu();
     });
 
-    // Botones de platillos (agregar / incrementar / decrementar)
+    // Botones de platillos (agregar / incrementar / decrementar / elegir opciones)
     els.menuGrid.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const { action, id } = btn.dataset;
-      if (action === 'add' || action === 'inc') {
-        addToCart(id);
-      } else if (action === 'dec') {
-        decrementCartItem(id);
+      if (btn) {
+        const { action, id } = btn.dataset;
+        if (action === 'customize') {
+          openOptionsModal(id);
+        } else if (action === 'add' || action === 'inc') {
+          addToCart(id);
+        } else if (action === 'dec') {
+          decrementCartItem(id);
+        }
+        return;
+      }
+
+      const card = e.target.closest('[data-card-customize]');
+      if (card) {
+        openOptionsModal(card.dataset.cardCustomize);
       }
     });
+
+    // Modal de opciones / sabores por platillo
+    els.closeOptionsModalBtn.addEventListener('click', closeOptionsModal);
+    els.optionsModal.addEventListener('click', (e) => {
+      if (e.target === els.optionsModal) closeOptionsModal();
+    });
+    els.optionsGroupsContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-opt-group]');
+      if (!btn || btn.disabled) return;
+      toggleOptionItem(Number(btn.dataset.optGroup), Number(btn.dataset.optItem));
+    });
+    els.optionsQtyDec.addEventListener('click', () => {
+      if (state.optionsModal.quantity > 1) {
+        state.optionsModal.quantity -= 1;
+        updateOptionsModalTotal();
+      }
+    });
+    els.optionsQtyInc.addEventListener('click', () => {
+      state.optionsModal.quantity += 1;
+      updateOptionsModalTotal();
+    });
+    els.optionsAddBtn.addEventListener('click', confirmAddCustomizedProduct);
 
     // Modal carrito
     els.openCartBtn.addEventListener('click', openCartModal);
@@ -889,8 +1310,9 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !els.cartModal.classList.contains('hidden-sheet')) {
-        closeCartModal();
+      if (e.key === 'Escape') {
+        if (!els.optionsModal.classList.contains('hidden-sheet')) closeOptionsModal();
+        else if (!els.cartModal.classList.contains('hidden-sheet')) closeCartModal();
       }
     });
 
@@ -898,10 +1320,10 @@
     els.cartItemsList.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-cart-action]');
       if (!btn) return;
-      const { cartAction, id } = btn.dataset;
-      if (cartAction === 'inc') addToCart(id);
-      else if (cartAction === 'dec') decrementCartItem(id);
-      else if (cartAction === 'remove') removeCartItem(id);
+      const { cartAction, cartKey } = btn.dataset;
+      if (cartAction === 'inc') incrementCartEntry(cartKey);
+      else if (cartAction === 'dec') decrementCartEntry(cartKey);
+      else if (cartAction === 'remove') removeCartEntry(cartKey);
     });
 
     // Chips rápidos de notas

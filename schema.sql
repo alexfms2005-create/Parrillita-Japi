@@ -20,8 +20,13 @@ create table if not exists public.productos (
   imagen_url text not null default '',
   disponible boolean not null default true,
   destacado boolean not null default false,
+  opciones jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+
+-- Migración segura si la tabla ya existía sin la columna opciones
+alter table public.productos
+  add column if not exists opciones jsonb not null default '[]'::jsonb;
 
 create index if not exists idx_productos_categoria on public.productos (categoria);
 create index if not exists idx_productos_disponible on public.productos (disponible);
@@ -233,6 +238,217 @@ select * from (
       'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=800&q=80',
       true,
       false
+    ),
+    (
+      'Jugos Naturales',
+      'Jugo recién exprimido al momento. Elige tu sabor favorito y el tamaño que prefieras.',
+      40.00,
+      'Bebidas',
+      'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80',
+      true,
+      false
     )
 ) as seed(nombre, descripcion, precio, categoria, imagen_url, disponible, destacado)
 where not exists (select 1 from public.productos limit 1);
+
+-- 6. AGREGAR JUGOS NATURALES SI NO EXISTE Y POBLAR SUBMENÚS DE OPCIONES POR DEFECTO
+-- (Solo rellena opciones en platillos que todavía tengan '[]' para no sobrescribir tus cambios)
+insert into public.productos (nombre, descripcion, precio, categoria, imagen_url, disponible, destacado, opciones)
+select
+  'Jugos Naturales',
+  'Jugo recién exprimido al momento. Elige tu sabor favorito y el tamaño que prefieras.',
+  40.00,
+  'Bebidas',
+  'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80',
+  true,
+  false,
+  '[
+    {
+      "titulo": "Elige tu jugo",
+      "obligatorio": true,
+      "multiple": false,
+      "items": [
+        {"nombre": "Naranja", "extra": 0, "disponible": true},
+        {"nombre": "Verde (nopal, piña y apio)", "extra": 5, "disponible": true},
+        {"nombre": "Zanahoria", "extra": 0, "disponible": true},
+        {"nombre": "Toronja", "extra": 0, "disponible": true},
+        {"nombre": "Betabel con naranja", "extra": 5, "disponible": true}
+      ]
+    },
+    {
+      "titulo": "Tamaño",
+      "obligatorio": true,
+      "multiple": false,
+      "items": [
+        {"nombre": "Vaso (500 ml)", "extra": 0, "disponible": true},
+        {"nombre": "Litro (1 L)", "extra": 25, "disponible": true}
+      ]
+    }
+  ]'::jsonb
+where not exists (
+  select 1 from public.productos where lower(nombre) like '%jugo%'
+);
+
+-- Submenú para Frappé
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Elige tu sabor",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Oreo", "extra": 0, "disponible": true},
+      {"nombre": "Mazapán", "extra": 0, "disponible": true},
+      {"nombre": "Moka", "extra": 0, "disponible": true},
+      {"nombre": "Cajeta", "extra": 0, "disponible": true},
+      {"nombre": "Fresa", "extra": 0, "disponible": true},
+      {"nombre": "Taro", "extra": 5, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Tamaño",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Mediano (16 oz)", "extra": 0, "disponible": true},
+      {"nombre": "Grande (20 oz)", "extra": 15, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Extras opcionales",
+    "obligatorio": false,
+    "multiple": true,
+    "items": [
+      {"nombre": "Extra crema batida", "extra": 5, "disponible": true},
+      {"nombre": "Sin crema batida", "extra": 0, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%frapp%'
+  and (opciones is null or opciones = '[]'::jsonb);
+
+-- Submenú para Aguas / Agua de Taro
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Elige tu sabor de agua",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Taro cremosa", "extra": 0, "disponible": true},
+      {"nombre": "Horchata", "extra": 0, "disponible": true},
+      {"nombre": "Jamaica", "extra": 0, "disponible": true},
+      {"nombre": "Limón con chía", "extra": 0, "disponible": true},
+      {"nombre": "Fresa con crema", "extra": 5, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Tamaño",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Vaso (500 ml)", "extra": 0, "disponible": true},
+      {"nombre": "Litro (1 L)", "extra": 20, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%agua%'
+  and (opciones is null or opciones = '[]'::jsonb);
+
+-- Submenú para Chilaquiles
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Elige tu salsa",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Salsa verde", "extra": 0, "disponible": true},
+      {"nombre": "Salsa roja", "extra": 0, "disponible": true},
+      {"nombre": "Divorciados (ambas)", "extra": 5, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Acompañamiento / Proteína",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Sencillos (crema, queso y cebolla)", "extra": 0, "disponible": true},
+      {"nombre": "Con huevo estrellado", "extra": 10, "disponible": true},
+      {"nombre": "Con pollo deshebrado", "extra": 15, "disponible": true},
+      {"nombre": "Con bistec a la parrilla", "extra": 25, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%chilaquil%'
+  and (opciones is null or opciones = '[]'::jsonb);
+
+-- Submenú para Huarache de Bistec
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Elige tu salsa",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Salsa verde", "extra": 0, "disponible": true},
+      {"nombre": "Salsa roja", "extra": 0, "disponible": true},
+      {"nombre": "Sin salsa", "extra": 0, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Extras opcionales",
+    "obligatorio": false,
+    "multiple": true,
+    "items": [
+      {"nombre": "Extra quesillo fundido", "extra": 15, "disponible": true},
+      {"nombre": "Sin cebolla", "extra": 0, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%huarache%'
+  and (opciones is null or opciones = '[]'::jsonb);
+
+-- Submenú para Tacos al Pastor
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Preparación",
+    "obligatorio": true,
+    "multiple": false,
+    "items": [
+      {"nombre": "Con todo (piña, cilantro y cebolla)", "extra": 0, "disponible": true},
+      {"nombre": "Sin cebolla", "extra": 0, "disponible": true},
+      {"nombre": "Sin piña", "extra": 0, "disponible": true}
+    ]
+  },
+  {
+    "titulo": "Extras opcionales",
+    "obligatorio": false,
+    "multiple": true,
+    "items": [
+      {"nombre": "Con queso fundido", "extra": 15, "disponible": true},
+      {"nombre": "Salsa verde aparte", "extra": 0, "disponible": true},
+      {"nombre": "Salsa roja aparte", "extra": 0, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%tacos%'
+  and (opciones is null or opciones = '[]'::jsonb);
+
+-- Submenú para La Tortuga Ninja
+update public.productos
+set opciones = '[
+  {
+    "titulo": "Extras opcionales",
+    "obligatorio": false,
+    "multiple": true,
+    "items": [
+      {"nombre": "Extra quesillo", "extra": 15, "disponible": true},
+      {"nombre": "Extra tocino", "extra": 15, "disponible": true},
+      {"nombre": "Con papas a la francesa", "extra": 25, "disponible": true}
+    ]
+  }
+]'::jsonb
+where lower(nombre) like '%tortuga%'
+  and (opciones is null or opciones = '[]'::jsonb);

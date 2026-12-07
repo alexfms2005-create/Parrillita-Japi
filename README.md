@@ -47,3 +47,15 @@ const SUPABASE_ANON_KEY = 'tu-anon-key-aqui';
 
 - **GitHub Pages:** Sube estos archivos a tu repositorio → **Settings → Pages → Deploy from a branch** (`main` / root).
 - **Cloudflare Pages:** Conecta tu repositorio (o arrastra la carpeta en Direct Upload) sin comando de build y directorio de salida `/`.
+
+---
+
+## ⚙️ Sincronización automática de `schema.sql` con cada `git push`
+
+El flujo [.github/workflows/sync-supabase-schema.yml](.github/workflows/sync-supabase-schema.yml) ejecuta `schema.sql` automáticamente en Supabase cada vez que haces `git push` con cambios en `schema.sql` (y también permite ejecutarlo manualmente desde la pestaña **Actions**).
+
+Solo necesitas agregar 2 **Repository Secrets** en GitHub (**Settings → Secrets and variables → Actions → New repository secret**):
+
+1. `SUPABASE_ACCESS_TOKEN`: créalo en [Supabase Account → Access Tokens](https://supabase.com/dashboard/account/tokens).
+2. `SUPABASE_PROJECT_REF`: el ID de tu proyecto (la parte antes de `.supabase.co` en tu URL).
+
