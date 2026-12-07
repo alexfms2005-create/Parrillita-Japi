@@ -10,7 +10,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 // Configuración general del negocio
 const APP_CONFIG = {
   businessName: 'La Parrillita JAPI',
-  address: 'Priv. 5 de Mayo s/n, Tecámac Centro',
+  address: 'Priv. 5 de Mayo s/n, Tecámac Centro, Tecamac, 55740 Tecámac de Felipe Villanueva, Méx.',
   schedule: 'Lunes a Viernes · 9:00 a.m. a 6:00 p.m.',
   paymentNote: 'Solo pagos en efectivo',
   whatsappPhone: '525517761141',
