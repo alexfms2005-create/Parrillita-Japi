@@ -51,7 +51,16 @@ create trigger trg_configuracion_updated_at
   for each row
   execute function public.set_configuracion_updated_at();
 
--- 3. ROW LEVEL SECURITY (RLS)
+-- 3. PERMISOS (GRANTS) Y ROW LEVEL SECURITY (RLS)
+grant usage on schema public to anon, authenticated;
+
+grant select on table public.productos to anon, authenticated;
+grant insert, update, delete on table public.productos to authenticated;
+grant usage, select on sequence public.productos_id_seq to authenticated;
+
+grant select on table public.configuracion to anon, authenticated;
+grant insert, update, delete on table public.configuracion to authenticated;
+
 alter table public.productos enable row level security;
 alter table public.configuracion enable row level security;
 

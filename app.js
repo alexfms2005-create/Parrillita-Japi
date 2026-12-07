@@ -274,8 +274,13 @@
       reconcileCartWithMenu();
       renderAll();
     } catch (err) {
-      console.error('Error al cargar datos de Supabase:', err);
-      showToast('No pudimos conectar con el menú. Reintenta en un momento.', 'error');
+      console.error('Error al cargar datos de Supabase:', err?.code, err?.message, err?.details, err);
+      els.statusLabel.textContent = 'Error de conexión';
+      els.statusDot.className = 'relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400 shrink-0';
+      els.dailyNotice.textContent = err?.message
+        ? `Detalle: ${err.message}`
+        : 'Revisa las credenciales y permisos RLS en Supabase.';
+      showToast('No pudimos conectar con Supabase (401/permisos). Revisa la consola.', 'error');
       els.loadingSkeleton.classList.add('hidden');
       els.emptyState.classList.remove('hidden');
     }
