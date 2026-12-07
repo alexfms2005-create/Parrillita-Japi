@@ -81,7 +81,6 @@
     quickAddIngredientBtn: document.getElementById('quick-add-ingredient-btn'),
     adminIngredientsList: document.getElementById('admin-ingredients-list'),
     commonIngredientsChips: document.getElementById('common-ingredients-chips'),
-    optionTemplateButtons: document.getElementById('option-template-buttons'),
     addCustomOptionGroupBtn: document.getElementById('add-custom-option-group-btn'),
     adminOptionsEditor: document.getElementById('admin-options-editor'),
     saveProductBtn: document.getElementById('save-product-btn'),
@@ -655,7 +654,7 @@
     if (!state.editingOptions.length) {
       els.adminOptionsEditor.innerHTML = `
         <div class="rounded-2xl border border-dashed border-white/10 bg-stone-900/50 px-3.5 py-4 text-center text-xs text-stone-400">
-          Sin submenú (el cliente agrega directo con "+ Agregar"). Toca una plantilla arriba si quieres agregar sabores, tamaños o extras.
+          Sin grupos de opciones. Toca "+ Grupo vacío" si quieres agregar tamaños, salsas o extras.
         </div>
       `;
       return;
@@ -1311,17 +1310,6 @@
       if (idx !== -1) state.editingIngredients.splice(idx, 1);
       else state.editingIngredients.push(ing);
       renderAdminIngredientsEditor();
-    });
-
-    // Plantillas rápidas de submenús de opciones
-    els.optionTemplateButtons.addEventListener('click', (e) => {
-      const tplBtn = e.target.closest('button[data-template]');
-      if (!tplBtn || typeof OPTION_TEMPLATES === 'undefined') return;
-      const tpl = OPTION_TEMPLATES[tplBtn.dataset.template];
-      if (!tpl) return;
-      state.editingOptions.push(cloneOptions(tpl));
-      renderAdminOptionsEditor();
-      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
     });
 
     els.addCustomOptionGroupBtn.addEventListener('click', () => {
