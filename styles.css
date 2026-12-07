@@ -1,17 +1,24 @@
 /* ==========================================================================
-   La Parrillita JAPI — Estilos compartidos (Mobile-First, Tema Parrilla Oscuro)
+   La Parrillita JAPI — Estilos compartidos
+   Paleta oficial inspirada en Logo.jpeg y Banner.jpeg:
+   - Amarillo JAPI:       #FFD014 / #F5B800
+   - Naranja Fuego JAPI:  #EC4E0A / #D63E04
+   - Rojo Corazón/Llama:  #C81E1E
+   - Negro Parrilla:      #12100E / #1C1815
    ========================================================================== */
 
 :root {
-  --bg-base: #110f0e;
-  --bg-surface: #1c1917;
-  --bg-elevated: #262220;
-  --border-subtle: rgba(255, 244, 230, 0.09);
-  --accent-ember: #f97316;
-  --accent-ember-hover: #ea580c;
-  --accent-gold: #fbbf24;
-  --text-primary: #faf7f2;
-  --text-muted: #a8a29e;
+  --bg-base: #12100e;
+  --bg-surface: #1c1815;
+  --bg-elevated: #26201c;
+  --border-subtle: rgba(255, 208, 20, 0.14);
+  --japi-yellow: #ffd014;
+  --japi-yellow-deep: #f5b800;
+  --japi-orange: #ec4e0a;
+  --japi-orange-hover: #d63e04;
+  --japi-red: #c81e1e;
+  --text-primary: #fffdf7;
+  --text-muted: #b8aea3;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -29,8 +36,8 @@ html {
 body {
   background-color: var(--bg-base);
   background-image:
-    radial-gradient(circle at 15% -5%, rgba(249, 115, 22, 0.14), transparent 42%),
-    radial-gradient(circle at 85% 0%, rgba(251, 191, 36, 0.07), transparent 36%);
+    radial-gradient(circle at 18% -6%, rgba(255, 208, 20, 0.15), transparent 44%),
+    radial-gradient(circle at 86% 2%, rgba(236, 78, 10, 0.16), transparent 40%);
   background-attachment: fixed;
   min-height: 100dvh;
 }
@@ -50,14 +57,27 @@ body {
 
 /* Glassmorphism cálido para headers y barras flotantes */
 .glass-bar {
-  background: rgba(17, 15, 14, 0.86);
+  background: rgba(18, 16, 14, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
 .card-surface {
-  background: linear-gradient(180deg, rgba(38, 34, 32, 0.92) 0%, rgba(28, 25, 23, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(38, 32, 28, 0.94) 0%, rgba(26, 22, 19, 0.98) 100%);
   border: 1px solid var(--border-subtle);
+}
+
+/* Marco estilo letrero para el Banner oficial */
+.japi-banner-frame {
+  border: 2px solid rgba(255, 208, 20, 0.72);
+  box-shadow:
+    0 14px 36px -10px rgba(236, 78, 10, 0.3),
+    0 0 0 1px rgba(18, 16, 14, 0.9) inset;
+}
+
+.japi-logo-ring {
+  border: 2px solid var(--japi-yellow);
+  box-shadow: 0 8px 24px -6px rgba(255, 208, 20, 0.35);
 }
 
 /* Pulso suave para indicador "Abierto" */
@@ -129,7 +149,7 @@ body {
   width: 52px;
   height: 30px;
   border-radius: 9999px;
-  background-color: #3f3a36;
+  background-color: #3f3833;
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: background-color 200ms ease, box-shadow 200ms ease;
   cursor: pointer;
@@ -142,8 +162,8 @@ body {
 }
 
 .toggle-switch[data-variant='ember'][aria-checked='true'] {
-  background-color: #f97316;
-  box-shadow: 0 0 16px rgba(249, 115, 22, 0.3);
+  background-color: var(--japi-orange);
+  box-shadow: 0 0 16px rgba(236, 78, 10, 0.35);
 }
 
 .toggle-switch::after {
@@ -191,7 +211,7 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #211e1c 25%, #2e2926 50%, #211e1c 75%);
+  background: linear-gradient(90deg, #211d1a 25%, #302924 50%, #211d1a 75%);
   background-size: 800px 100%;
   animation: shimmer 1.4s infinite linear;
 }

@@ -115,21 +115,8 @@
       .replace(/[\u0300-\u036f]/g, '');
   }
 
-  function getFallbackImageSvg(title) {
-    const safeTitle = (title || 'JAPI').slice(0, 18);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
-      <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#2a221d"/>
-          <stop offset="100%" stop-color="#171311"/>
-        </linearGradient>
-      </defs>
-      <rect width="400" height="400" fill="url(#g)"/>
-      <circle cx="200" cy="175" r="56" fill="#f97316" fill-opacity="0.16"/>
-      <text x="200" y="192" text-anchor="middle" font-size="48">🔥</text>
-      <text x="200" y="268" text-anchor="middle" fill="#a8a29e" font-family="sans-serif" font-size="20" font-weight="600">${safeTitle.replace(/[<>&'"]/g, '')}</text>
-    </svg>`;
-    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  function getFallbackImageUrl() {
+    return 'Imagenes/Logo.jpeg';
   }
 
   let toastTimeout = null;
@@ -346,10 +333,10 @@
           <button
             type="button"
             data-category="${escapeHtml(cat)}"
-            class="shrink-0 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 border transition active:scale-95 ${
+            class="shrink-0 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 border transition active:scale-95 ${
               active
-                ? 'bg-ember-500 text-white border-ember-400 shadow-md shadow-ember-600/25'
-                : 'bg-stone-900/90 text-stone-300 border-white/10 hover:border-white/20 hover:text-white'
+                ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow shadow-md shadow-japi-yellow/25'
+                : 'bg-charcoal-900/95 text-stone-200 border-japi-yellow/15 hover:border-japi-yellow/40 hover:text-white'
             }"
           >
             <span>${icon}</span>
@@ -407,7 +394,7 @@
       .map((product) => {
         const qty = getCartItemQuantity(product.id);
         const available = Boolean(product.disponible);
-        const fallbackImg = getFallbackImageSvg(product.nombre);
+        const fallbackImg = getFallbackImageUrl();
         const imgSrc = product.imagen_url ? product.imagen_url : fallbackImg;
 
         let actionHtml = '';
@@ -429,21 +416,21 @@
           `;
         } else if (qty > 0) {
           actionHtml = `
-            <div class="inline-flex items-center gap-1 bg-stone-950/90 border border-ember-500/40 rounded-xl p-0.5">
+            <div class="inline-flex items-center gap-1 bg-charcoal-950/90 border border-japi-yellow/45 rounded-xl p-0.5">
               <button
                 type="button"
                 data-action="dec"
                 data-id="${escapeHtml(product.id)}"
                 aria-label="Quitar uno de ${escapeHtml(product.nombre)}"
-                class="h-8 w-8 rounded-lg bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center justify-center active:scale-90 transition"
+                class="h-8 w-8 rounded-lg bg-charcoal-800 hover:bg-stone-700 text-white font-bold flex items-center justify-center active:scale-90 transition"
               >−</button>
-              <span class="w-6 text-center text-sm font-extrabold text-ember-400">${qty}</span>
+              <span class="w-6 text-center text-sm font-extrabold text-japi-yellow">${qty}</span>
               <button
                 type="button"
                 data-action="inc"
                 data-id="${escapeHtml(product.id)}"
                 aria-label="Agregar otro ${escapeHtml(product.nombre)}"
-                class="h-8 w-8 rounded-lg bg-ember-500 hover:bg-ember-600 text-white font-bold flex items-center justify-center active:scale-90 transition"
+                class="h-8 w-8 rounded-lg bg-japi-orange hover:bg-ember-600 text-white font-bold flex items-center justify-center active:scale-90 transition"
               >+</button>
             </div>
           `;
@@ -482,7 +469,7 @@
                        </span>
                      </div>`
                   : product.destacado
-                    ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/75 backdrop-blur-sm border border-amber-400/40 text-[10px] font-bold text-amber-300">
+                    ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-charcoal-950/85 backdrop-blur-sm border border-japi-yellow/60 text-[10px] font-extrabold text-japi-yellow">
                          ⭐ Top
                        </span>`
                     : ''
@@ -503,7 +490,7 @@
               </div>
 
               <div class="flex items-center justify-between gap-2 mt-2.5 pt-1">
-                <span class="font-display text-lg font-extrabold text-amber-300">
+                <span class="font-display text-lg font-extrabold text-japi-yellow">
                   ${formatMXN(product.precio)}
                 </span>
                 ${actionHtml}
@@ -639,7 +626,7 @@
             <div class="min-w-0 flex-1">
               <p class="font-semibold text-sm text-white truncate">${escapeHtml(item.nombre)}</p>
               <p class="text-xs text-stone-400 mt-0.5">
-                ${formatMXN(item.precio)} c/u · <span class="text-amber-300 font-semibold">${formatMXN(subtotal)}</span>
+                ${formatMXN(item.precio)} c/u · <span class="text-japi-yellow font-semibold">${formatMXN(subtotal)}</span>
               </p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -724,8 +711,8 @@
     buttons.forEach((btn) => {
       const active = btn.dataset.pickup === state.pickupMode;
       btn.className = active
-        ? 'pickup-btn h-10 rounded-xl border border-ember-400 bg-ember-500/20 text-xs font-bold text-ember-200 transition'
-        : 'pickup-btn h-10 rounded-xl border border-white/10 bg-stone-900 text-xs font-semibold text-stone-300 hover:border-ember-500/40 transition';
+        ? 'pickup-btn h-10 rounded-xl border border-japi-yellow bg-japi-yellow/20 text-xs font-bold text-japi-yellow transition'
+        : 'pickup-btn h-10 rounded-xl border border-white/10 bg-stone-900 text-xs font-semibold text-stone-300 hover:border-japi-yellow/40 transition';
     });
 
     const isCustom = state.pickupMode === 'custom';

@@ -392,10 +392,10 @@
           <button
             type="button"
             data-admin-cat="${escapeHtml(cat)}"
-            class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-semibold border transition active:scale-95 ${
+            class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold border transition active:scale-95 ${
               active
-                ? 'bg-ember-500 text-white border-ember-400'
-                : 'bg-stone-900 text-stone-300 border-white/10 hover:text-white'
+                ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow'
+                : 'bg-charcoal-900 text-stone-200 border-japi-yellow/15 hover:text-white'
             }"
           >
             ${escapeHtml(cat)}
@@ -446,7 +446,7 @@
                 ${
                   p.imagen_url
                     ? `<img src="${escapeHtml(p.imagen_url)}" alt="${escapeHtml(p.nombre)}" class="w-full h-full object-cover ${isAvailable ? '' : 'grayscale'}" />`
-                    : `<span class="text-xl">🔥</span>`
+                    : `<img src="Imagenes/Logo.jpeg" alt="${escapeHtml(p.nombre)}" class="w-full h-full object-cover ${isAvailable ? '' : 'grayscale'}" />`
                 }
               </div>
 
@@ -457,7 +457,7 @@
                   ${p.destacado ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">⭐</span>` : ''}
                 </div>
                 <p class="text-[11px] text-stone-400 truncate">${escapeHtml(p.categoria)}</p>
-                <p class="font-display font-extrabold text-base text-amber-300 mt-0.5">${formatMXN(p.precio)}</p>
+                <p class="font-display font-extrabold text-base text-japi-yellow mt-0.5">${formatMXN(p.precio)}</p>
               </div>
 
               <!-- Switch rápido de disponibilidad -->

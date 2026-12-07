@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#110f0e" />
+  <meta name="theme-color" content="#12100e" />
   <meta name="description" content="Menú digital y pedidos por WhatsApp de La Parrillita JAPI en Tecámac Centro. Especialidades, tacos, antojitos, desayunos y bebidas." />
   <title>La Parrillita JAPI — Menú Digital</title>
+  <link rel="icon" type="image/jpeg" href="Imagenes/Logo.jpeg" />
+  <link rel="apple-touch-icon" href="Imagenes/Logo.jpeg" />
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -19,15 +21,21 @@
       theme: {
         extend: {
           colors: {
+            japi: {
+              yellow: '#ffd014',
+              gold: '#f5b800',
+              orange: '#ec4e0a',
+              red: '#c81e1e'
+            },
             ember: {
-              400: '#fb923c',
-              500: '#f97316',
-              600: '#ea580c'
+              400: '#ff6b2b',
+              500: '#ec4e0a',
+              600: '#d63e04'
             },
             charcoal: {
-              800: '#262220',
-              900: '#1c1917',
-              950: '#110f0e'
+              800: '#26201c',
+              900: '#1c1815',
+              950: '#12100e'
             }
           }
         }
@@ -61,32 +69,20 @@
     </div>
   </div>
 
-  <!-- Hero / Cabecera del Negocio -->
-  <header class="max-w-3xl mx-auto px-4 pt-5 pb-3">
-    <div class="flex items-start justify-between gap-3">
-      <div class="flex items-center gap-3.5">
-        <!-- Logo Parrilla / Llama -->
-        <div class="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-gradient-to-br from-ember-500 via-orange-600 to-red-600 flex items-center justify-center shadow-lg shadow-ember-600/25 shrink-0 ring-1 ring-white/15">
-          <svg class="w-7 h-7 sm:w-8 sm:h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2c.5 3.5-2.5 5.5-2.5 8.5a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2 1-2 0-4.5-2-5.5Z" fill="currentColor" stroke="none" opacity="0.95"/>
-            <path d="M4 17h16M6 21l2-4m10 4-2-4" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-none">
-            La Parrillita <span class="text-ember-400">JAPI</span>
-          </h1>
-          <p class="text-xs sm:text-sm text-stone-400 mt-1">
-            Sabor mexicano al momento · Tecámac Centro
-          </p>
-        </div>
-      </div>
-
+  <!-- Hero / Banner Oficial del Negocio -->
+  <header class="max-w-3xl mx-auto px-4 pt-4 pb-3">
+    <!-- Banner principal -->
+    <div class="relative rounded-2xl sm:rounded-3xl overflow-hidden japi-banner-frame bg-japi-yellow">
+      <img
+        src="Imagenes/Banner.jpeg"
+        alt="La Parrillita JAPI — Hechos con sabor, pasión y los mejores ingredientes"
+        class="w-full h-auto block select-none"
+      />
       <a
         href="admin.html"
         title="Panel de dueños"
         aria-label="Ir al panel de dueños"
-        class="h-10 w-10 rounded-xl bg-stone-900/90 border border-white/10 flex items-center justify-center text-stone-400 hover:text-white hover:border-white/20 active:scale-95 transition shrink-0"
+        class="absolute top-2.5 right-2.5 h-9 w-9 rounded-xl bg-charcoal-950/75 backdrop-blur-md border border-japi-yellow/40 flex items-center justify-center text-japi-yellow hover:bg-charcoal-950 hover:scale-105 active:scale-95 transition shadow-lg"
       >
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
@@ -95,30 +91,47 @@
       </a>
     </div>
 
+    <!-- Identidad compacta + Eslogan -->
+    <div class="mt-3.5 flex items-center gap-3">
+      <img
+        src="Imagenes/Logo.jpeg"
+        alt="Logo La Parrillita JAPI"
+        class="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl object-cover japi-logo-ring shrink-0 bg-japi-yellow"
+      />
+      <div class="min-w-0">
+        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">
+          La Parrillita <span class="text-japi-yellow">JAPI</span>
+        </h1>
+        <p class="text-xs sm:text-sm text-stone-300 mt-0.5 leading-snug">
+          Hechos con sabor, pasión y los mejores ingredientes
+        </p>
+      </div>
+    </div>
+
     <!-- Chips de información clave -->
-    <div class="mt-4 flex flex-wrap gap-2 text-xs">
+    <div class="mt-3.5 flex flex-wrap gap-2 text-xs">
       <a
         href="https://www.google.com/maps/search/?api=1&amp;query=La+Parrillita+JAPI%2C+Priv.+5+de+Mayo+s%2Fn%2C+Tec%C3%A1mac+Centro%2C+Tecamac%2C+55740+Tec%C3%A1mac+de+Felipe+Villanueva%2C+M%C3%A9x."
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/90 border border-white/10 text-stone-200 hover:border-ember-500/40 transition"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-charcoal-900/95 border border-japi-yellow/25 text-stone-100 hover:border-japi-yellow/60 transition"
       >
-        <svg class="w-3.5 h-3.5 text-ember-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="w-3.5 h-3.5 text-japi-yellow shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
           <circle cx="12" cy="10" r="3"/>
         </svg>
         <span>Priv. 5 de Mayo s/n, Tecámac Centro, 55740</span>
       </a>
 
-      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/90 border border-white/10 text-stone-300">
-        <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-charcoal-900/95 border border-white/10 text-stone-200">
+        <svg class="w-3.5 h-3.5 text-ember-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/>
           <polyline points="12 6 12 12 16 14"/>
         </svg>
         <span>Lun a Vie · 9:00 a.m. – 6:00 p.m.</span>
       </span>
 
-      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-medium">
+      <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-japi-yellow/15 border border-japi-yellow/35 text-japi-yellow font-semibold">
         <span>💵</span>
         <span>Solo efectivo</span>
       </span>
@@ -238,12 +251,17 @@
     </div>
 
     <!-- Footer discreto -->
-    <footer class="mt-12 pt-6 border-t border-white/5 text-center text-xs text-stone-500 space-y-1.5">
-      <p class="font-semibold text-stone-400">La Parrillita JAPI · Tecámac Centro</p>
+    <footer class="mt-12 pt-6 border-t border-japi-yellow/15 text-center text-xs text-stone-400 space-y-2">
+      <img
+        src="Imagenes/Logo.jpeg"
+        alt="La Parrillita JAPI"
+        class="h-14 w-14 mx-auto rounded-2xl object-cover japi-logo-ring bg-japi-yellow"
+      />
+      <p class="font-display font-bold text-sm text-japi-yellow">La Parrillita JAPI · Tecámac Centro</p>
       <p>Priv. 5 de Mayo s/n, Tecámac Centro, Tecamac, 55740 Tecámac de Felipe Villanueva, Méx.</p>
       <p>Lunes a Viernes de 9:00 a.m. a 6:00 p.m. · Solo pagos en efectivo</p>
       <p class="pt-1">
-        <a href="admin.html" class="text-stone-400 hover:text-ember-400 underline underline-offset-4 transition">
+        <a href="admin.html" class="text-stone-400 hover:text-japi-yellow underline underline-offset-4 transition">
           Acceso para dueños
         </a>
       </p>
@@ -256,20 +274,20 @@
       <button
         id="open-cart-btn"
         type="button"
-        class="w-full h-14 px-4 rounded-2xl bg-gradient-to-r from-ember-500 to-orange-600 hover:from-ember-400 hover:to-ember-600 text-white shadow-xl shadow-ember-600/30 ring-1 ring-white/20 flex items-center justify-between active:scale-[0.98] transition"
+        class="w-full h-14 px-4 rounded-2xl bg-gradient-to-r from-japi-orange via-ember-500 to-japi-red hover:brightness-110 text-white shadow-xl shadow-japi-orange/35 ring-2 ring-japi-yellow/60 flex items-center justify-between active:scale-[0.98] transition"
       >
         <div class="flex items-center gap-3">
-          <span id="floating-cart-count" class="h-8 min-w-[2rem] px-2 rounded-xl bg-black/25 font-bold text-sm flex items-center justify-center">
+          <span id="floating-cart-count" class="h-8 min-w-[2rem] px-2 rounded-xl bg-japi-yellow text-charcoal-950 font-extrabold text-sm flex items-center justify-center shadow-sm">
             0
           </span>
           <div class="text-left">
             <p class="text-sm font-bold leading-tight">Ver mi pedido</p>
-            <p id="floating-cart-subtitle" class="text-[11px] text-orange-100/90 leading-tight">Para recoger · Efectivo</p>
+            <p id="floating-cart-subtitle" class="text-[11px] text-amber-100/95 leading-tight">Para recoger · Efectivo</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <span id="floating-cart-total" class="font-display text-lg font-extrabold">$0</span>
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <span id="floating-cart-total" class="font-display text-lg font-extrabold text-japi-yellow">$0</span>
+          <svg class="w-5 h-5 text-japi-yellow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="m9 18 6-6-6-6"/>
           </svg>
         </div>
