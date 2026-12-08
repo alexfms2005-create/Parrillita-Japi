@@ -13,6 +13,7 @@
     newCategoryIcon: 'tag',
     products: [],
     selectedCategory: 'Todos',
+    availabilityFilter: 'all', // 'all' | 'available' | 'soldout'
     searchQuery: '',
     pendingDeleteId: null,
     isUploadingImage: false,
@@ -41,6 +42,10 @@
     masterStatusDot: document.getElementById('master-status-dot'),
     masterStatusDesc: document.getElementById('master-status-desc'),
     masterOpenToggle: document.getElementById('master-open-toggle'),
+    toggleNoticeMobileBtn: document.getElementById('toggle-notice-mobile-btn'),
+    mobileNoticePreview: document.getElementById('mobile-notice-preview'),
+    mobileNoticeChevron: document.getElementById('mobile-notice-chevron'),
+    dailyNoticeBody: document.getElementById('daily-notice-body'),
     dailyNoticeInput: document.getElementById('daily-notice-input'),
     clearNoticeBtn: document.getElementById('clear-notice-btn'),
     saveNoticeBtn: document.getElementById('save-notice-btn'),
@@ -51,6 +56,7 @@
     fabAddProduct: document.getElementById('fab-add-product'),
     adminSearchInput: document.getElementById('admin-search-input'),
     adminCategoryFilters: document.getElementById('admin-category-filters'),
+    adminAvailabilityFilters: document.getElementById('admin-availability-filters'),
     adminProductsList: document.getElementById('admin-products-list'),
     adminEmptyState: document.getElementById('admin-empty-state'),
 
@@ -381,7 +387,12 @@
       els.masterStatusDesc.className = 'text-xs text-red-300 mt-0.5 font-medium';
     }
 
-    els.dailyNoticeInput.value = state.config.aviso_dia || '';
+    const noticeText = state.config.aviso_dia || '';
+    els.dailyNoticeInput.value = noticeText;
+    if (els.mobileNoticePreview) {
+      els.mobileNoticePreview.textContent =
+        noticeText.trim() || 'Sin aviso activo · Toca para escribir uno';
+    }
   }
 
   async function toggleStoreOpen() {
@@ -443,6 +454,10 @@
 
     state.config.aviso_dia = aviso;
     els.dailyNoticeInput.value = aviso;
+    if (els.mobileNoticePreview) {
+      els.mobileNoticePreview.textContent =
+        aviso.trim() || 'Sin aviso activo · Toca para escribir uno';
+    }
     showToast(aviso ? 'Aviso del día actualizado.' : 'Aviso del día eliminado.', 'success');
   }
 
@@ -635,16 +650,47 @@
     refreshLucideIcons();
   }
 
+  function renderAvailabilityFilters(total, availableCount, soldOutCount) {
+    if (!els.adminAvailabilityFilters) return;
+    const pills = [
+      { key: 'all', label: `Todos (${total})` },
+      { key: 'available', label: `Disponibles (${availableCount})` },
+      { key: 'soldout', label: `Agotados (${soldOutCount})` }
+    ];
+    els.adminAvailabilityFilters.innerHTML = pills
+      .map((pill) => {
+        const active = state.availabilityFilter === pill.key;
+        return `
+          <button
+            type="button"
+            data-avail-filter="${pill.key}"
+            class="px-3 py-1.5 rounded-xl text-xs border active:scale-95 transition ${
+              active
+                ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow font-bold'
+                : 'bg-charcoal-900 text-stone-300 border-white/10 font-semibold hover:text-white'
+            }"
+          >
+            ${pill.label}
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   function getFilteredAdminProducts() {
     const q = normalizeText(state.searchQuery.trim());
     return state.products.filter((p) => {
       const catOk = state.selectedCategory === 'Todos' || p.categoria === state.selectedCategory;
+      const availOk =
+        state.availabilityFilter === 'all' ||
+        (state.availabilityFilter === 'available' && Boolean(p.disponible)) ||
+        (state.availabilityFilter === 'soldout' && !p.disponible);
       const queryOk =
         !q ||
         normalizeText(p.nombre).includes(q) ||
         normalizeText(p.descripcion).includes(q) ||
         normalizeText(p.categoria).includes(q);
-      return catOk && queryOk;
+      return catOk && availOk && queryOk;
     });
   }
 
@@ -653,6 +699,7 @@
     const availableCount = state.products.filter((p) => p.disponible).length;
     const soldOutCount = total - availableCount;
     els.adminStats.textContent = `${total} platillos · ${availableCount} disponibles · ${soldOutCount} agotados`;
+    renderAvailabilityFilters(total, availableCount, soldOutCount);
 
     const list = getFilteredAdminProducts();
 
@@ -1453,6 +1500,18 @@
     els.saveNoticeBtn.addEventListener('click', () => saveDailyNotice());
     els.clearNoticeBtn.addEventListener('click', () => saveDailyNotice(''));
 
+    // Colapsar/expandir aviso del día en celular
+    if (els.toggleNoticeMobileBtn && els.dailyNoticeBody) {
+      els.toggleNoticeMobileBtn.addEventListener('click', () => {
+        const isOpen = !els.dailyNoticeBody.classList.contains('hidden');
+        els.dailyNoticeBody.classList.toggle('hidden', isOpen);
+        els.toggleNoticeMobileBtn.setAttribute('aria-expanded', String(!isOpen));
+        if (els.mobileNoticeChevron) {
+          els.mobileNoticeChevron.style.transform = isOpen ? '' : 'rotate(180deg)';
+        }
+      });
+    }
+
     // Agregar platillo
     els.addProductBtn.addEventListener('click', () => openProductModal(null));
     els.fabAddProduct.addEventListener('click', () => openProductModal(null));
@@ -1470,6 +1529,15 @@
       renderCategoryFilters();
       renderProductsList();
     });
+
+    if (els.adminAvailabilityFilters) {
+      els.adminAvailabilityFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-avail-filter]');
+        if (!btn) return;
+        state.availabilityFilter = btn.dataset.availFilter;
+        renderProductsList();
+      });
+    }
 
     // Acciones por platillo (delegación)
     els.adminProductsList.addEventListener('click', (e) => {
