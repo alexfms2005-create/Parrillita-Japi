@@ -63,6 +63,13 @@
     floatingCartTotal: document.getElementById('floating-cart-total'),
     floatingCartSubtitle: document.getElementById('floating-cart-subtitle'),
 
+    // Panel lateral de carrito (Solo escritorio >= 1024px)
+    desktopCartCountLabel: document.getElementById('desktop-cart-count-label'),
+    desktopClearCartBtn: document.getElementById('desktop-clear-cart-btn'),
+    desktopCartItems: document.getElementById('desktop-cart-items'),
+    desktopCartTotal: document.getElementById('desktop-cart-total'),
+    desktopOpenCheckoutBtn: document.getElementById('desktop-open-checkout-btn'),
+
     cartModal: document.getElementById('cart-modal'),
     closeCartBtn: document.getElementById('close-cart-btn'),
     clearCartBtn: document.getElementById('clear-cart-btn'),
@@ -1592,6 +1599,106 @@
     showToast('Carrito vaciado.', 'info');
   }
 
+  function renderDesktopCartSidebar() {
+    if (!els.desktopCartItems) return;
+    const { count, total } = getCartTotals();
+    const { isOpen } = getStoreOpenStatus();
+
+    els.desktopCartCountLabel.textContent = `${count} ${count === 1 ? 'artículo' : 'artículos'}`;
+    els.desktopCartTotal.textContent = formatMXNExact(total);
+    els.desktopClearCartBtn.classList.toggle('hidden', count === 0);
+    els.desktopOpenCheckoutBtn.disabled = count === 0 || !isOpen;
+
+    if (count === 0) {
+      els.desktopCartItems.innerHTML = `
+        <div class="text-center py-8 px-3 space-y-2">
+          <div class="h-11 w-11 mx-auto rounded-2xl bg-japi-yellow/12 border border-japi-yellow/30 text-japi-yellow flex items-center justify-center">
+            ${lucideIcon('utensils-crossed', 'w-5 h-5')}
+          </div>
+          <p class="text-sm font-bold text-white">Tu pedido está vacío</p>
+          <p class="text-xs text-stone-400 leading-relaxed">
+            Selecciona tus platillos y bebidas favoritos del menú para armar tu pedido.
+          </p>
+        </div>
+      `;
+      refreshLucideIcons();
+      return;
+    }
+
+    els.desktopCartItems.innerHTML = state.cart
+      .map((item) => {
+        const subtotal = Number(item.precio) * item.quantity;
+        const optsSummary = (item.selectedOptions || [])
+          .map((o) =>
+            Number(o.extra) > 0
+              ? o.isDirectPrice
+                ? `${o.nombre} (${formatMXN(o.extra)})`
+                : `${o.nombre} (+${formatMXN(o.extra)})`
+              : o.nombre
+          )
+          .join(' · ');
+        const removedSummary = (item.removedIngredients || [])
+          .map((r) => `Sin ${r.toLowerCase()}`)
+          .join(', ');
+
+        return `
+          <div class="p-3 rounded-2xl bg-stone-900/90 border border-white/5 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-xs text-white leading-snug break-words">${escapeHtml(item.nombre)}</p>
+                ${
+                  optsSummary
+                    ? `<p class="text-[11px] text-japi-yellow/90 mt-0.5 leading-snug">${escapeHtml(optsSummary)}</p>`
+                    : ''
+                }
+                ${
+                  removedSummary
+                    ? `<p class="text-[11px] text-red-300/90 mt-0.5 leading-snug">✕ ${escapeHtml(removedSummary)}</p>`
+                    : ''
+                }
+                ${
+                  item.itemNote
+                    ? `<p class="text-[11px] text-stone-400 italic mt-0.5 leading-snug">Nota: ${escapeHtml(item.itemNote)}</p>`
+                    : ''
+                }
+              </div>
+              <button
+                type="button"
+                data-cart-action="remove"
+                data-cart-key="${escapeHtml(item.cartKey)}"
+                aria-label="Eliminar producto"
+                class="h-7 w-7 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center shrink-0 transition"
+              >
+                ${lucideIcon('trash-2', 'w-3.5 h-3.5')}
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-japi-yellow">${formatMXN(subtotal)}</span>
+              <div class="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  data-cart-action="dec"
+                  data-cart-key="${escapeHtml(item.cartKey)}"
+                  aria-label="Restar"
+                  class="h-7 w-7 rounded-lg bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs flex items-center justify-center active:scale-90 transition"
+                >−</button>
+                <span class="w-5 text-center text-xs font-bold text-white">${item.quantity}</span>
+                <button
+                  type="button"
+                  data-cart-action="inc"
+                  data-cart-key="${escapeHtml(item.cartKey)}"
+                  aria-label="Sumar"
+                  class="h-7 w-7 rounded-lg bg-ember-500 hover:bg-ember-600 text-white font-bold text-xs flex items-center justify-center active:scale-90 transition"
+                >+</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+    refreshLucideIcons();
+  }
+
   function renderFloatingCart() {
     const { count, total } = getCartTotals();
     els.floatingCartCount.textContent = String(count);
@@ -1606,6 +1713,8 @@
     } else {
       els.floatingCart.classList.add('cart-hidden');
     }
+
+    renderDesktopCartSidebar();
   }
 
   function renderCartModalItems() {
@@ -1990,10 +2099,27 @@
     });
     els.optionsAddBtn.addEventListener('click', confirmAddCustomizedProduct);
 
-    // Modal carrito
+    // Modal carrito + Panel lateral de escritorio
     els.openCartBtn.addEventListener('click', openCartModal);
     els.closeCartBtn.addEventListener('click', closeCartModal);
     els.clearCartBtn.addEventListener('click', clearCart);
+
+    if (els.desktopOpenCheckoutBtn) {
+      els.desktopOpenCheckoutBtn.addEventListener('click', openCartModal);
+    }
+    if (els.desktopClearCartBtn) {
+      els.desktopClearCartBtn.addEventListener('click', clearCart);
+    }
+    if (els.desktopCartItems) {
+      els.desktopCartItems.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cart-action]');
+        if (!btn) return;
+        const { cartAction, cartKey } = btn.dataset;
+        if (cartAction === 'inc') incrementCartEntry(cartKey);
+        else if (cartAction === 'dec') decrementCartEntry(cartKey);
+        else if (cartAction === 'remove') removeCartEntry(cartKey);
+      });
+    }
 
     els.cartModal.addEventListener('click', (e) => {
       if (e.target === els.cartModal) closeCartModal();

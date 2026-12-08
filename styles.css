@@ -81,6 +81,11 @@ svg {
 .dish-card {
   container-type: inline-size;
   overflow-wrap: anywhere;
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.dish-card img {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @container (max-width: 21rem) {
@@ -90,6 +95,81 @@ svg {
   .dish-card-thumb {
     width: 100%;
     height: clamp(8rem, 42cqw, 11rem);
+  }
+}
+
+/* ==========================================================================
+   EXPERIENCIA DE ESCRITORIO (>= 1024px) vs MÓVIL (< 1024px)
+   En celular: layout compacto de 1 columna, tarjetas horizontales y carrito flotante abajo.
+   En escritorio: 2 columnas con carrito lateral fijo, barra unificada y tarjetas verticales con foto grande.
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .desktop-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    gap: 1.75rem;
+    align-items: start;
+  }
+
+  .desktop-cart-sidebar {
+    position: sticky;
+    top: 5.75rem;
+    max-height: calc(100dvh - 6.75rem);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* En escritorio el menú usa tarjetas verticales con foto grande tipo tienda */
+  .japi-menu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+    gap: 1.15rem;
+  }
+
+  .dish-card {
+    padding: 0.75rem;
+  }
+
+  .dish-card:hover {
+    transform: translateY(-3px);
+  }
+
+  .dish-card:hover .dish-card-thumb img {
+    transform: scale(1.04);
+  }
+
+  .dish-card-inner {
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .dish-card-thumb {
+    width: 100%;
+    height: 11rem;
+  }
+
+  /* El carrito flotante inferior es solo para móvil/tablet; en escritorio vive en el panel lateral */
+  #floating-cart {
+    display: none !important;
+  }
+
+  /* Panel de Dueños en escritorio: control del local fijo a la izquierda + catálogo a la derecha */
+  .admin-desktop-layout {
+    display: grid;
+    grid-template-columns: 22rem minmax(0, 1fr);
+    gap: 1.75rem;
+    align-items: start;
+  }
+
+  .admin-desktop-sidebar {
+    position: sticky;
+    top: 5.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .desktop-layout {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    gap: 2rem;
   }
 }
 

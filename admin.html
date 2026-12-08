@@ -205,9 +205,10 @@
       </div>
     </header>
 
-    <main class="japi-container pt-5 space-y-6">
-      <!-- TARJETA 1: Switch Maestro + Aviso del Día -->
-      <section class="card-surface rounded-3xl p-4 sm:p-5 space-y-4">
+    <main class="japi-container pt-5 lg:pt-7">
+      <div class="admin-desktop-layout space-y-6 lg:space-y-0">
+        <!-- TARJETA 1: Switch Maestro + Aviso del Día (fija a la izquierda en escritorio) -->
+        <section class="admin-desktop-sidebar card-surface rounded-3xl p-4 sm:p-5 space-y-4">
         <div class="flex items-center justify-between flex-wrap gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
@@ -258,8 +259,8 @@
         </div>
       </section>
 
-      <!-- TARJETA 2: Gestión de Platillos -->
-      <section class="space-y-3.5">
+        <!-- TARJETA 2: Gestión de Platillos (columna derecha amplia en escritorio) -->
+        <section class="min-w-0 space-y-3.5">
         <div class="flex items-center justify-between flex-wrap gap-3">
           <div>
             <h2 class="font-display text-xl font-extrabold text-white">Platillos del menú</h2>
@@ -301,7 +302,8 @@
           <p class="text-sm font-bold text-white">No hay platillos que coincidan</p>
           <p class="text-xs text-stone-400 mt-1">Agrega tu primer platillo o cambia el filtro de búsqueda.</p>
         </div>
-      </section>
+        </section>
+      </div>
     </main>
 
     <!-- Botón Flotante en Celular para agregar rápido -->
