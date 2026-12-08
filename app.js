@@ -810,12 +810,25 @@
   function updateOptionsModalTotal() {
     const product = state.optionsModal.product;
     if (!product) return;
+    const groups = getProductOptions(product);
     const chosen = getSelectedOptionsArray();
     const extrasSum = chosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
     const unitPrice = Number(product.precio) + extrasSum;
     const total = unitPrice * state.optionsModal.quantity;
     els.optionsQtyVal.textContent = String(state.optionsModal.quantity);
-    els.optionsAddTotal.textContent = formatMXN(total);
+
+    const hidePriceUntilSelected = groups.length > 0 && chosen.length === 0;
+    if (hidePriceUntilSelected) {
+      els.optionsAddTotal.textContent = '';
+      els.optionsAddTotal.classList.add('hidden');
+      els.optionsAddBtn.classList.remove('justify-between');
+      els.optionsAddBtn.classList.add('justify-center');
+    } else {
+      els.optionsAddTotal.textContent = formatMXN(total);
+      els.optionsAddTotal.classList.remove('hidden');
+      els.optionsAddBtn.classList.remove('justify-center');
+      els.optionsAddBtn.classList.add('justify-between');
+    }
   }
 
   function renderOptionsModalGroups() {
