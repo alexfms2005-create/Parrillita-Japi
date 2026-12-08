@@ -27,8 +27,9 @@
     isDemoMode: false,
     optionsModal: {
       product: null,
-      selections: {}, // { [groupIdx]: Set<itemIdx> } para grupos normales/extras
-      directPicks: [], // [{ groupIdx, itemIdx }] para grupos de precio directo (hasta `quantity`)
+      selections: {}, // { [groupIdx]: Set<itemIdx> } para grupos múltiples (checkboxes)
+      singlePicks: {}, // { [groupIdx]: number[] } para grupos de 1 opción normales (hasta `quantity`)
+      directPicks: [], // [{ groupIdx, itemIdx }] pool compartido para grupos de precio directo (hasta `quantity`)
       removedIngredients: new Set(),
       quantity: 1,
       note: ''
@@ -783,26 +784,27 @@
     }
 
     const selections = {};
+    const singlePicks = {};
     const directPicks = [];
-    const directGroupIndices = [];
     groups.forEach((group, gIdx) => {
-      if (isDirectPriceGroup(group)) {
-        directGroupIndices.push(gIdx);
-        return;
-      }
-      selections[gIdx] = new Set();
-      // Si el grupo es obligatorio y solo tiene 1 opción disponible, la preseleccionamos
-      const availableIndices = group.items
-        .map((it, idx) => (it.disponible ? idx : -1))
-        .filter((idx) => idx !== -1);
-      if (group.obligatorio && availableIndices.length === 1) {
-        selections[gIdx].add(availableIndices[0]);
+      if (isDirectPriceGroup(group)) return;
+      if (group.multiple) {
+        selections[gIdx] = new Set();
+      } else {
+        singlePicks[gIdx] = [];
+        const availableIndices = group.items
+          .map((it, idx) => (it.disponible ? idx : -1))
+          .filter((idx) => idx !== -1);
+        if (group.obligatorio && availableIndices.length === 1) {
+          singlePicks[gIdx].push(availableIndices[0]);
+        }
       }
     });
 
     state.optionsModal = {
       product,
       selections,
+      singlePicks,
       directPicks,
       removedIngredients: new Set(),
       quantity: 1,
@@ -845,14 +847,18 @@
     ).length;
   }
 
-  function getNonDirectSelectedOptions() {
+  function getSinglePickCount(groupIdx, itemIdx) {
+    return (state.optionsModal.singlePicks?.[groupIdx] || []).filter((i) => i === itemIdx).length;
+  }
+
+  function getMultiSelectedOptions() {
     const product = state.optionsModal.product;
     if (!product) return [];
     const groups = getProductOptions(product);
     const chosen = [];
 
     groups.forEach((group, gIdx) => {
-      if (isDirectPriceGroup(group)) return;
+      if (isDirectPriceGroup(group) || !group.multiple) return;
       const selectedSet = state.optionsModal.selections[gIdx] || new Set();
       group.items.forEach((item, iIdx) => {
         if (selectedSet.has(iIdx) && item.disponible) {
@@ -867,6 +873,29 @@
     });
 
     return chosen;
+  }
+
+  function getSingleGroupPickedOptions(groupIdx) {
+    const product = state.optionsModal.product;
+    if (!product) return [];
+    const groups = getProductOptions(product);
+    const group = groups[groupIdx];
+    if (!group || group.multiple || isDirectPriceGroup(group)) return [];
+
+    return (state.optionsModal.singlePicks?.[groupIdx] || [])
+      .map((itemIdx) => {
+        const item = group.items?.[itemIdx];
+        if (!item || item.disponible === false) return null;
+        return {
+          groupIdx,
+          itemIdx,
+          group: group.titulo,
+          nombre: item.nombre,
+          extra: Number(item.extra) || 0,
+          isDirectPrice: false
+        };
+      })
+      .filter(Boolean);
   }
 
   function getDirectPickedOptions() {
@@ -896,9 +925,25 @@
     const groups = getProductOptions(product);
     const hasDirectGroups = groups.some((g) => isDirectPriceGroup(g));
     const directChosen = getDirectPickedOptions();
-    const extraChosen = getNonDirectSelectedOptions();
+    const multiChosen = getMultiSelectedOptions();
     const qty = state.optionsModal.quantity;
     els.optionsQtyVal.textContent = String(qty);
+
+    let singleExtrasSum = 0;
+    let totalSinglePicks = 0;
+    groups.forEach((group, gIdx) => {
+      if (isDirectPriceGroup(group) || group.multiple) return;
+      const picks = getSingleGroupPickedOptions(gIdx);
+      totalSinglePicks += picks.length;
+      if (picks.length > 0) {
+        // Si solo se eligió 1 en un grupo opcional cuando qty > 1, o si ya eligió varios, sumamos cada uno
+        singleExtrasSum += picks.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
+      }
+    });
+
+    const anyOptionSelected =
+      directChosen.length > 0 || totalSinglePicks > 0 || multiChosen.length > 0;
+    const multiExtrasPerUnit = multiChosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
 
     let total = 0;
     let hidePriceUntilSelected = false;
@@ -906,12 +951,10 @@
     if (hasDirectGroups) {
       hidePriceUntilSelected = directChosen.length === 0;
       const directSum = directChosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
-      const extrasPerUnit = extraChosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
-      total = directSum + extrasPerUnit * Math.max(directChosen.length, 0);
+      total = directSum + singleExtrasSum + multiExtrasPerUnit * directChosen.length;
     } else {
-      hidePriceUntilSelected = groups.length > 0 && extraChosen.length === 0;
-      const unitPrice = calculateUnitPrice(product.precio, extraChosen);
-      total = unitPrice * qty;
+      hidePriceUntilSelected = groups.length > 0 && !anyOptionSelected;
+      total = (Number(product.precio) || 0) * qty + singleExtrasSum + multiExtrasPerUnit * qty;
     }
 
     if (hidePriceUntilSelected) {
@@ -939,42 +982,69 @@
     els.optionsGroupsContainer.innerHTML = groups
       .map((group, gIdx) => {
         const directMode = isDirectPriceGroup(group);
+        const isSinglePool = !group.multiple;
         const requiredMark = group.obligatorio
           ? `<span class="text-ember-400 font-extrabold ml-1" title="Obligatorio">*</span>`
           : '';
 
-        let ruleHint = group.multiple ? 'Puedes elegir varios' : 'Elige 1 opción';
-        if (directMode) {
+        const groupPickedCount = directMode
+          ? totalDirectPicked
+          : isSinglePool
+            ? (state.optionsModal.singlePicks?.[gIdx] || []).length
+            : 0;
+        const quotaReached = isSinglePool && groupPickedCount >= qty;
+
+        // Saber si este grupo concreto tiene al menos una opción elegida (para ubicar el botón "Cambiar selección")
+        const thisGroupHasSelection = directMode
+          ? (state.optionsModal.directPicks || []).some((p) => p.groupIdx === gIdx)
+          : isSinglePool
+            ? groupPickedCount > 0
+            : false;
+
+        let ruleHint = 'Puedes elegir varios';
+        if (isSinglePool) {
           ruleHint =
             qty > 1
-              ? `Elige hasta ${qty} en total (${totalDirectPicked} de ${qty})`
-              : directQuotaReached
-                ? 'Opción seleccionada (toca para cambiar)'
+              ? quotaReached
+                ? `Selección completa (${groupPickedCount} de ${qty})`
+                : `Elige ${qty} en total (${groupPickedCount} de ${qty})`
+              : quotaReached
+                ? 'Selección completa'
                 : 'Elige 1 opción';
         }
 
-        const directCounterBadge =
-          directMode && gIdx === firstDirectIdx && qty > 1
-            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                directQuotaReached
-                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
-                  : 'bg-japi-yellow/15 border-japi-yellow/40 text-japi-yellow'
-              }">${totalDirectPicked} / ${qty} elegidos</span>`
-            : '';
+        const showCounterBadge =
+          isSinglePool && qty > 1 && (!directMode || gIdx === firstDirectIdx);
+        const counterBadge = showCounterBadge
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              quotaReached
+                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                : 'bg-japi-yellow/15 border-japi-yellow/40 text-japi-yellow'
+            }">${groupPickedCount} / ${qty} elegidos</span>`
+          : '';
 
         const itemsHtml = group.items
           .map((item, iIdx) => {
             const isAvailable = item.disponible !== false;
             const extra = Number(item.extra) || 0;
+            const priceLabel = !isAvailable
+              ? 'Agotado'
+              : directMode
+                ? formatMXN(extra)
+                : extra > 0
+                  ? `+${formatMXN(extra)}`
+                  : 'Incluido';
 
-            if (directMode) {
-              const count = getDirectPickCount(gIdx, iIdx);
+            if (isSinglePool) {
+              const count = directMode
+                ? getDirectPickCount(gIdx, iIdx)
+                : getSinglePickCount(gIdx, iIdx);
               const isSelected = count > 0;
-              const isDimmedByQuota = isAvailable && !isSelected && directQuotaReached;
+              const isDimmedByQuota = isAvailable && !isSelected && quotaReached;
               const isDisabled = !isAvailable || isDimmedByQuota;
-              const priceLabel = !isAvailable ? 'Agotado' : formatMXN(extra);
+              const actionAttr = directMode ? 'data-direct-action' : 'data-single-action';
 
-              // Cuando se piden 2+ artículos y esta opción ya tiene >= 1, mostramos stepper - count +
+              // Con 2+ artículos y opción ya elegida: stepper inline - count +
               if (qty > 1 && isSelected && isAvailable) {
                 return `
                   <div class="w-full min-h-[2.85rem] px-3.5 py-2 rounded-xl border bg-japi-yellow/15 border-japi-yellow text-white shadow-sm shadow-japi-yellow/15 flex items-center justify-between gap-2 transition">
@@ -984,13 +1054,13 @@
                       </span>
                       <div class="min-w-0">
                         <p class="text-sm font-semibold truncate">${escapeHtml(item.nombre)}</p>
-                        <p class="text-[11px] font-bold text-japi-yellow">${priceLabel} c/u</p>
+                        <p class="text-[11px] font-bold ${extra > 0 || directMode ? 'text-japi-yellow' : 'text-stone-400'}">${priceLabel}${extra > 0 || directMode ? ' c/u' : ''}</p>
                       </div>
                     </div>
                     <div class="inline-flex items-center gap-1 bg-charcoal-950/90 border border-japi-yellow/45 rounded-xl p-0.5 shrink-0">
                       <button
                         type="button"
-                        data-direct-action="dec"
+                        ${actionAttr}="dec"
                         data-opt-group="${gIdx}"
                         data-opt-item="${iIdx}"
                         aria-label="Quitar uno de ${escapeHtml(item.nombre)}"
@@ -999,10 +1069,10 @@
                       <span class="w-6 text-center text-xs font-extrabold text-japi-yellow">${count}</span>
                       <button
                         type="button"
-                        data-direct-action="inc"
+                        ${actionAttr}="inc"
                         data-opt-group="${gIdx}"
                         data-opt-item="${iIdx}"
-                        ${directQuotaReached ? 'disabled' : ''}
+                        ${quotaReached ? 'disabled' : ''}
                         aria-label="Agregar otro ${escapeHtml(item.nombre)}"
                         class="h-7 w-7 rounded-lg bg-japi-orange hover:bg-ember-600 disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold flex items-center justify-center active:scale-90 transition"
                       >+</button>
@@ -1040,7 +1110,11 @@
                     </span>
                   </div>
                   <span class="text-xs font-bold shrink-0 ${
-                    !isAvailable ? 'text-red-400 uppercase text-[10px]' : 'text-japi-yellow'
+                    !isAvailable
+                      ? 'text-red-400 uppercase text-[10px]'
+                      : extra > 0 || directMode
+                        ? 'text-japi-yellow'
+                        : 'text-stone-400 font-medium'
                   }">
                     ${priceLabel}
                   </span>
@@ -1048,14 +1122,9 @@
               `;
             }
 
-            // Grupos normales / extras opcionales
+            // Grupos múltiples (extras opcionales)
             const selectedSet = state.optionsModal.selections[gIdx] || new Set();
             const isSelected = selectedSet.has(iIdx);
-            const priceLabel = !isAvailable
-              ? 'Agotado'
-              : extra > 0
-                ? `+${formatMXN(extra)}`
-                : 'Incluido';
 
             return `
               <button
@@ -1072,7 +1141,7 @@
                 }"
               >
                 <div class="flex items-center gap-2.5 min-w-0">
-                  <span class="h-5 w-5 ${group.multiple ? 'rounded-md' : 'rounded-full'} border-2 flex items-center justify-center shrink-0 transition ${
+                  <span class="h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition ${
                     isSelected
                       ? 'border-japi-yellow bg-japi-yellow text-charcoal-950'
                       : 'border-stone-500 bg-transparent'
@@ -1097,6 +1166,21 @@
           })
           .join('');
 
+        // Botón "Cambiar selección" justo debajo del grupo cuando ya se completó la selección
+        const showResetBtn = isSinglePool && quotaReached && thisGroupHasSelection;
+        const resetBtnHtml = showResetBtn
+          ? `
+            <button
+              type="button"
+              data-reset-selection="${directMode ? 'direct' : String(gIdx)}"
+              class="w-full min-h-[2.4rem] px-3 py-1.5 rounded-xl bg-charcoal-900 hover:bg-charcoal-800 border border-japi-yellow/40 text-xs font-bold text-japi-yellow inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+            >
+              ${lucideIcon('rotate-ccw', 'w-3.5 h-3.5 shrink-0')}
+              <span>Cambiar selección</span>
+            </button>
+          `
+          : '';
+
         return `
           <div data-group-section="${gIdx}" class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
@@ -1106,16 +1190,30 @@
                 </h3>
                 <p class="text-[11px] text-stone-400">${ruleHint}</p>
               </div>
-              ${directCounterBadge}
+              ${counterBadge}
             </div>
             <div class="space-y-2">
               ${itemsHtml}
             </div>
+            ${resetBtnHtml}
           </div>
         `;
       })
       .join('');
     refreshLucideIcons();
+  }
+
+  function resetGroupSelection(target) {
+    if (target === 'direct') {
+      state.optionsModal.directPicks = [];
+    } else {
+      const gIdx = Number(target);
+      if (!Number.isNaN(gIdx)) {
+        state.optionsModal.singlePicks[gIdx] = [];
+      }
+    }
+    renderOptionsModalGroups();
+    updateOptionsModalTotal();
   }
 
   function adjustDirectOption(groupIdx, itemIdx, delta) {
@@ -1145,6 +1243,32 @@
     updateOptionsModalTotal();
   }
 
+  function adjustSingleOption(groupIdx, itemIdx, delta) {
+    const product = state.optionsModal.product;
+    if (!product) return;
+    const groups = getProductOptions(product);
+    const group = groups[groupIdx];
+    const item = group?.items?.[itemIdx];
+    if (!group || !item || item.disponible === false) return;
+
+    if (!Array.isArray(state.optionsModal.singlePicks[groupIdx])) {
+      state.optionsModal.singlePicks[groupIdx] = [];
+    }
+    const picks = state.optionsModal.singlePicks[groupIdx];
+    const qty = state.optionsModal.quantity;
+
+    if (delta > 0) {
+      if (picks.length >= qty) return;
+      picks.push(itemIdx);
+    } else if (delta < 0) {
+      const idx = picks.lastIndexOf(itemIdx);
+      if (idx !== -1) picks.splice(idx, 1);
+    }
+
+    renderOptionsModalGroups();
+    updateOptionsModalTotal();
+  }
+
   function toggleOptionItem(groupIdx, itemIdx) {
     const product = state.optionsModal.product;
     if (!product) return;
@@ -1162,26 +1286,30 @@
         } else if (state.optionsModal.directPicks.length < 1) {
           adjustDirectOption(groupIdx, itemIdx, 1);
         }
-      } else {
-        if (state.optionsModal.directPicks.length < state.optionsModal.quantity) {
-          adjustDirectOption(groupIdx, itemIdx, 1);
+      } else if (state.optionsModal.directPicks.length < state.optionsModal.quantity) {
+        adjustDirectOption(groupIdx, itemIdx, 1);
+      }
+      return;
+    }
+
+    if (!group.multiple) {
+      const currentCount = getSinglePickCount(groupIdx, itemIdx);
+      const groupTotal = (state.optionsModal.singlePicks?.[groupIdx] || []).length;
+      if (state.optionsModal.quantity === 1) {
+        if (currentCount > 0) {
+          adjustSingleOption(groupIdx, itemIdx, -1);
+        } else if (groupTotal < 1) {
+          adjustSingleOption(groupIdx, itemIdx, 1);
         }
+      } else if (groupTotal < state.optionsModal.quantity) {
+        adjustSingleOption(groupIdx, itemIdx, 1);
       }
       return;
     }
 
     const selectedSet = state.optionsModal.selections[groupIdx] || new Set();
-    if (group.multiple) {
-      if (selectedSet.has(itemIdx)) selectedSet.delete(itemIdx);
-      else selectedSet.add(itemIdx);
-    } else {
-      if (selectedSet.has(itemIdx) && !group.obligatorio) {
-        selectedSet.clear();
-      } else {
-        selectedSet.clear();
-        selectedSet.add(itemIdx);
-      }
-    }
+    if (selectedSet.has(itemIdx)) selectedSet.delete(itemIdx);
+    else selectedSet.add(itemIdx);
 
     state.optionsModal.selections[groupIdx] = selectedSet;
     renderOptionsModalGroups();
@@ -1230,7 +1358,7 @@
       .map((g, idx) => (isDirectPriceGroup(g) ? idx : -1))
       .filter((idx) => idx !== -1);
 
-    // 1. Validar grupos de precio directo como pool compartido (debe completar `quantity` elegidos)
+    // 1. Validar grupos de precio directo como pool compartido (debe completar `quantity`)
     if (directGroupIndices.length > 0) {
       const anyDirectRequired = directGroupIndices.some((idx) => groups[idx].obligatorio);
       const directPicked = getDirectPickedOptions();
@@ -1250,68 +1378,85 @@
       }
     }
 
-    // 2. Validar otros grupos obligatorios (no directos)
+    // 2. Validar otros grupos obligatorios de 1 opción (también deben completar `quantity`)
     for (let gIdx = 0; gIdx < groups.length; gIdx += 1) {
       const group = groups[gIdx];
       if (isDirectPriceGroup(group)) continue;
       const hasAnyAvailable = group.items.some((it) => it.disponible !== false);
-      const selectedSet = state.optionsModal.selections[gIdx] || new Set();
-      if (group.obligatorio && hasAnyAvailable && selectedSet.size === 0) {
-        showToast(`Selecciona una opción en "${group.titulo}".`, 'error');
-        const sectionEl = els.optionsGroupsContainer.querySelector(
-          `[data-group-section="${gIdx}"]`
-        );
-        if (sectionEl) sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
+      if (!group.obligatorio || !hasAnyAvailable) continue;
+
+      if (group.multiple) {
+        const selectedSet = state.optionsModal.selections[gIdx] || new Set();
+        if (selectedSet.size === 0) {
+          showToast(`Selecciona una opción en "${group.titulo}".`, 'error');
+          const sectionEl = els.optionsGroupsContainer.querySelector(`[data-group-section="${gIdx}"]`);
+          if (sectionEl) sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+      } else {
+        const picks = getSingleGroupPickedOptions(gIdx);
+        if (picks.length < quantity) {
+          const missing = quantity - picks.length;
+          showToast(
+            picks.length === 0
+              ? `Selecciona una opción en "${group.titulo}".`
+              : `En "${group.titulo}" te falta elegir ${missing} más para completar ${quantity}.`,
+            'error'
+          );
+          const sectionEl = els.optionsGroupsContainer.querySelector(`[data-group-section="${gIdx}"]`);
+          if (sectionEl) sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
       }
     }
 
-    const extraOptions = getNonDirectSelectedOptions();
+    const directPicked = getDirectPickedOptions();
+    const multiOptions = getMultiSelectedOptions();
     const removedIngredients = Array.from(state.optionsModal.removedIngredients);
     const itemNote = els.optionsItemNote.value.trim();
 
-    if (directGroupIndices.length > 0) {
-      const directPicked = getDirectPickedOptions();
-      if (directPicked.length > 0) {
-        // Agrupar por variante elegida (ej. 1x Vainilla + 1x Oreo, o 2x Vainilla)
-        const grouped = new Map();
-        for (const opt of directPicked) {
-          const key = `${opt.groupIdx}:${opt.itemIdx}`;
-          if (!grouped.has(key)) {
-            grouped.set(key, {
-              opt: {
-                group: opt.group,
-                nombre: opt.nombre,
-                extra: opt.extra,
-                isDirectPrice: true
-              },
-              qty: 0
-            });
-          }
-          grouped.get(key).qty += 1;
-        }
-        for (const entry of grouped.values()) {
-          addToCart(product.id, {
-            selectedOptions: [entry.opt, ...extraOptions],
-            removedIngredients,
-            itemNote,
-            quantity: entry.qty
-          });
-        }
-      } else {
-        addToCart(product.id, {
-          selectedOptions: extraOptions,
-          removedIngredients,
-          itemNote,
-          quantity
+    // Construir las `quantity` unidades (combinando elecciones por unidad cuando se piden 2+)
+    const unitBuckets = new Map();
+    for (let k = 0; k < quantity; k += 1) {
+      const unitOpts = [];
+      if (directPicked[k]) {
+        unitOpts.push({
+          group: directPicked[k].group,
+          nombre: directPicked[k].nombre,
+          extra: directPicked[k].extra,
+          isDirectPrice: true
         });
       }
-    } else {
+
+      groups.forEach((group, gIdx) => {
+        if (isDirectPriceGroup(group) || group.multiple) return;
+        const picks = getSingleGroupPickedOptions(gIdx);
+        const pick = picks[k] || (picks.length === 1 ? picks[0] : null);
+        if (pick) {
+          unitOpts.push({
+            group: pick.group,
+            nombre: pick.nombre,
+            extra: pick.extra,
+            isDirectPrice: false
+          });
+        }
+      });
+
+      unitOpts.push(...multiOptions);
+
+      const key = buildCartKey(product.id, unitOpts, removedIngredients, itemNote);
+      if (!unitBuckets.has(key)) {
+        unitBuckets.set(key, { selectedOptions: unitOpts, qty: 0 });
+      }
+      unitBuckets.get(key).qty += 1;
+    }
+
+    for (const bucket of unitBuckets.values()) {
       addToCart(product.id, {
-        selectedOptions: extraOptions,
+        selectedOptions: bucket.selectedOptions,
         removedIngredients,
         itemNote,
-        quantity
+        quantity: bucket.qty
       });
     }
 
@@ -1790,10 +1935,21 @@
       if (e.target === els.optionsModal) closeOptionsModal();
     });
     els.optionsGroupsContainer.addEventListener('click', (e) => {
+      const resetBtn = e.target.closest('button[data-reset-selection]');
+      if (resetBtn) {
+        resetGroupSelection(resetBtn.dataset.resetSelection);
+        return;
+      }
       const directBtn = e.target.closest('button[data-direct-action]');
       if (directBtn && !directBtn.disabled) {
         const delta = directBtn.dataset.directAction === 'inc' ? 1 : -1;
         adjustDirectOption(Number(directBtn.dataset.optGroup), Number(directBtn.dataset.optItem), delta);
+        return;
+      }
+      const singleBtn = e.target.closest('button[data-single-action]');
+      if (singleBtn && !singleBtn.disabled) {
+        const delta = singleBtn.dataset.singleAction === 'inc' ? 1 : -1;
+        adjustSingleOption(Number(singleBtn.dataset.optGroup), Number(singleBtn.dataset.optItem), delta);
         return;
       }
       const btn = e.target.closest('button[data-opt-group]');
@@ -1814,9 +1970,15 @@
     els.optionsQtyDec.addEventListener('click', () => {
       if (state.optionsModal.quantity > 1) {
         state.optionsModal.quantity -= 1;
-        if (state.optionsModal.directPicks.length > state.optionsModal.quantity) {
-          state.optionsModal.directPicks.length = state.optionsModal.quantity;
+        const maxQty = state.optionsModal.quantity;
+        if (state.optionsModal.directPicks.length > maxQty) {
+          state.optionsModal.directPicks.length = maxQty;
         }
+        Object.keys(state.optionsModal.singlePicks).forEach((gIdx) => {
+          if (state.optionsModal.singlePicks[gIdx].length > maxQty) {
+            state.optionsModal.singlePicks[gIdx].length = maxQty;
+          }
+        });
         renderOptionsModalGroups();
         updateOptionsModalTotal();
       }
