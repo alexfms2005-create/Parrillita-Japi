@@ -447,18 +447,21 @@
     els.categoryTabs.innerHTML = tabs
       .map((cat) => {
         const active = state.selectedCategory === cat;
-        const icon = CATEGORY_ICONS[cat] || '🍴';
+        const iconPath = APP_CONFIG.categoryIcons?.[cat];
+        const iconHtml = iconPath
+          ? `<img src="${iconPath}" alt="" aria-hidden="true" class="w-5 h-5 object-contain shrink-0" />`
+          : `<span>${CATEGORY_ICONS[cat] || '🍴'}</span>`;
         return `
           <button
             type="button"
             data-category="${escapeHtml(cat)}"
-            class="shrink-0 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 border transition active:scale-95 ${
+            class="shrink-0 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 border transition active:scale-95 ${
               active
                 ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow shadow-md shadow-japi-yellow/25'
                 : 'bg-charcoal-900/95 text-stone-200 border-japi-yellow/15 hover:border-japi-yellow/40 hover:text-white'
             }"
           >
-            <span>${icon}</span>
+            ${iconHtml}
             <span>${escapeHtml(cat)}</span>
           </button>
         `;

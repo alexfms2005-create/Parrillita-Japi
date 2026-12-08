@@ -436,17 +436,22 @@
     els.adminCategoryFilters.innerHTML = tabs
       .map((cat) => {
         const active = state.selectedCategory === cat;
+        const iconPath = APP_CONFIG.categoryIcons?.[cat];
+        const iconHtml = iconPath
+          ? `<img src="${iconPath}" alt="" aria-hidden="true" class="w-4 h-4 object-contain shrink-0" />`
+          : '';
         return `
           <button
             type="button"
             data-admin-cat="${escapeHtml(cat)}"
-            class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold border transition active:scale-95 ${
+            class="shrink-0 h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition active:scale-95 ${
               active
                 ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow'
                 : 'bg-charcoal-900 text-stone-200 border-japi-yellow/15 hover:text-white'
             }"
           >
-            ${escapeHtml(cat)}
+            ${iconHtml}
+            <span>${escapeHtml(cat)}</span>
           </button>
         `;
       })

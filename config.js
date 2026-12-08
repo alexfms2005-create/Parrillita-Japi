@@ -25,7 +25,14 @@ const APP_CONFIG = {
     'Especialidades',
     'Tacos y Antojitos',
     'Bebidas'
-  ]
+  ],
+  categoryIcons: {
+    Todos: 'Imagenes/todos.png',
+    Especialidades: 'Imagenes/especialidades.png',
+    'Tacos y Antojitos': 'Imagenes/tacos%20y%20antojitos.png',
+    Bebidas: 'Imagenes/bebidas.png'
+  },
+  cashIcon: 'Imagenes/solo%20efectivo.png'
 };
 
 // Detecta si ya pegaste tus credenciales reales de Supabase
