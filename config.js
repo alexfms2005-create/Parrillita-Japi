@@ -26,17 +26,95 @@ const APP_CONFIG = {
     'Tacos y Antojitos',
     'Bebidas'
   ],
-  categoryIcons: {
-    Todos: 'Imagenes/todos.png',
-    Especialidades: 'Imagenes/especialidades.png',
-    'Tacos y Antojitos': 'Imagenes/tacos%20y%20antojitos.png',
-    Bebidas: 'Imagenes/bebidas.png'
-  },
-  cashIcon: 'Imagenes/solo%20efectivo.png',
-  transferIcon: 'Imagenes/transferencia.png',
-  locationIcon: 'Imagenes/ubicaci%C3%B3n.png',
-  scheduleIcon: 'Imagenes/horario.png'
+  defaultCategories: [
+    { nombre: 'Especialidades', icono: 'flame' },
+    { nombre: 'Tacos y Antojitos', icono: 'utensils' },
+    { nombre: 'Bebidas', icono: 'cup-soda' }
+  ],
+  lucideCategoryIcons: [
+    'flame',
+    'utensils',
+    'cup-soda',
+    'coffee',
+    'ice-cream-cone',
+    'cake-slice',
+    'pizza',
+    'sandwich',
+    'beef',
+    'salad',
+    'soup',
+    'cookie',
+    'croissant',
+    'sparkles',
+    'star',
+    'tag'
+  ]
 };
+
+// Renderiza un ícono de Lucide (versión 0.475.0)
+function lucideIcon(name, cls = 'w-4 h-4 shrink-0') {
+  const safeName = String(name || 'tag').replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'tag';
+  return `<i data-lucide="${safeName}" class="${cls}" aria-hidden="true"></i>`;
+}
+
+function refreshLucideIcons() {
+  if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
+  }
+}
+
+// Normaliza categorías dinámicas desde configuracion.categorias + productos existentes
+function normalizeCategories(raw, products = []) {
+  let list = raw;
+  if (typeof list === 'string') {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      list = [];
+    }
+  }
+
+  const base =
+    Array.isArray(list) && list.length > 0 ? list : APP_CONFIG.defaultCategories;
+
+  const seen = new Set();
+  const result = [];
+
+  for (const item of base) {
+    const nombre =
+      typeof item === 'string'
+        ? item.trim()
+        : item && typeof item === 'object'
+          ? String(item.nombre || '').trim()
+          : '';
+    if (!nombre) continue;
+    const key = nombre.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const fallbackDefault = APP_CONFIG.defaultCategories.find(
+      (d) => d.nombre.toLowerCase() === key
+    );
+    const icono =
+      item && typeof item === 'object' && item.icono
+        ? String(item.icono).trim()
+        : fallbackDefault?.icono || 'tag';
+    result.push({ nombre, icono });
+  }
+
+  // Asegura que cualquier categoría ya usada por un platillo siga visible
+  for (const p of products || []) {
+    const nombre = String(p?.categoria || '').trim();
+    if (!nombre) continue;
+    const key = nombre.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push({ nombre, icono: 'tag' });
+    }
+  }
+
+  return result.length > 0 ? result : [...APP_CONFIG.defaultCategories];
+}
 
 // Detecta si ya pegaste tus credenciales reales de Supabase
 function isSupabaseConfigured() {
@@ -276,17 +354,18 @@ function applyTheme(theme) {
       const iconEl = btn.querySelector('[data-theme-icon]');
       const labelEl = btn.querySelector('[data-theme-label]');
       if (mode === 'light') {
-        if (iconEl) iconEl.textContent = '🌙';
+        if (iconEl) iconEl.innerHTML = lucideIcon('moon', 'w-3.5 h-3.5 shrink-0');
         if (labelEl) labelEl.textContent = 'Oscuro';
         btn.setAttribute('aria-label', 'Cambiar a tema oscuro');
         btn.setAttribute('title', 'Cambiar a tema oscuro');
       } else {
-        if (iconEl) iconEl.textContent = '☀️';
+        if (iconEl) iconEl.innerHTML = lucideIcon('sun', 'w-3.5 h-3.5 shrink-0');
         if (labelEl) labelEl.textContent = 'Claro';
         btn.setAttribute('aria-label', 'Cambiar a tema claro');
         btn.setAttribute('title', 'Cambiar a tema claro');
       }
     });
+    refreshLucideIcons();
   }
   try {
     localStorage.setItem(THEME_STORAGE_KEY, mode);
@@ -324,7 +403,8 @@ if (typeof window !== 'undefined' && window.supabase && isSupabaseConfigured()) 
 const DEMO_CONFIG = {
   id: 1,
   local_abierto: true,
-  aviso_dia: '🔥 ¡Hoy tenemos Chilaquiles recién salidos y Agua de Taro bien fría! Haz tu pedido y pasa a recoger sin fila.'
+  aviso_dia: '¡Hoy tenemos Chilaquiles recién salidos y Agua de Taro bien fría! Haz tu pedido y pasa a recoger sin fila.',
+  categorias: APP_CONFIG.defaultCategories
 };
 
 const DEMO_PRODUCTS = [

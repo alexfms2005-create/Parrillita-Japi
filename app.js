@@ -11,16 +11,10 @@
     CUSTOMER: 'parrillita_japi_customer_v1'
   };
 
-  const CATEGORY_ICONS = {
-    Todos: '🍽️',
-    Especialidades: '🔥',
-    'Tacos y Antojitos': '🌮',
-    Bebidas: '🧋'
-  };
-
   // Estado global de la vista cliente
   const state = {
-    config: { local_abierto: true, aviso_dia: '' },
+    config: { local_abierto: true, aviso_dia: '', categorias: [] },
+    categories: [...APP_CONFIG.defaultCategories],
     products: [],
     selectedCategory: 'Todos',
     searchQuery: '',
@@ -321,6 +315,7 @@
       state.isDemoMode = true;
       state.config = { ...DEMO_CONFIG };
       state.products = [...DEMO_PRODUCTS];
+      state.categories = normalizeCategories(state.config.categorias, state.products);
       els.demoBadge.classList.remove('hidden');
       renderAll();
       return;
@@ -330,7 +325,7 @@
       let [configRes, productsRes] = await Promise.all([
         supabaseClient
           .from('configuracion')
-          .select('id, local_abierto, aviso_dia')
+          .select('id, local_abierto, aviso_dia, categorias')
           .eq('id', 1)
           .maybeSingle(),
         supabaseClient
@@ -340,7 +335,14 @@
           .order('nombre', { ascending: true })
       ]);
 
-      // Compatibilidad progresiva si aún no se sincronizan las columnas `ingredientes` u `opciones`
+      // Compatibilidad progresiva si aún no se sincronizan columnas nuevas
+      if (configRes.error && /categorias/i.test(configRes.error.message || '')) {
+        configRes = await supabaseClient
+          .from('configuracion')
+          .select('id, local_abierto, aviso_dia')
+          .eq('id', 1)
+          .maybeSingle();
+      }
       if (productsRes.error && /ingredientes/i.test(productsRes.error.message || '')) {
         productsRes = await supabaseClient
           .from('productos')
@@ -365,6 +367,7 @@
         opciones: getProductOptions(p),
         ingredientes: getProductIngredients(p)
       }));
+      state.categories = normalizeCategories(state.config.categorias, state.products);
       reconcileCartWithMenu();
       renderAll();
     } catch (err) {
@@ -450,30 +453,30 @@
   }
 
   function renderCategoryTabs() {
-    const tabs = ['Todos', ...APP_CONFIG.categories];
+    const tabs = [
+      { nombre: 'Todos', icono: 'utensils-crossed' },
+      ...state.categories
+    ];
     els.categoryTabs.innerHTML = tabs
       .map((cat) => {
-        const active = state.selectedCategory === cat;
-        const iconPath = APP_CONFIG.categoryIcons?.[cat];
-        const iconHtml = iconPath
-          ? `<img src="${iconPath}" alt="" aria-hidden="true" class="w-5 h-5 object-contain shrink-0" />`
-          : `<span>${CATEGORY_ICONS[cat] || '🍴'}</span>`;
+        const active = state.selectedCategory === cat.nombre;
         return `
           <button
             type="button"
-            data-category="${escapeHtml(cat)}"
+            data-category="${escapeHtml(cat.nombre)}"
             class="shrink-0 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 border transition active:scale-95 ${
               active
                 ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow shadow-md shadow-japi-yellow/25'
                 : 'bg-charcoal-900/95 text-stone-200 border-japi-yellow/15 hover:border-japi-yellow/40 hover:text-white'
             }"
           >
-            ${iconHtml}
-            <span>${escapeHtml(cat)}</span>
+            ${lucideIcon(cat.icono, 'w-4 h-4 shrink-0')}
+            <span>${escapeHtml(cat.nombre)}</span>
           </button>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function getFilteredProducts() {
@@ -569,9 +572,7 @@
                 class="h-9 px-3.5 rounded-xl bg-ember-500 hover:bg-ember-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1 shadow-md shadow-ember-600/20 active:scale-95 transition"
               >
                 <span>${qty > 0 ? '+ Otro' : hasOptions ? 'Elegir' : 'Pedir'}</span>
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m9 18 6-6-6-6"/>
-                </svg>
+                ${lucideIcon('chevron-right', 'w-3.5 h-3.5 shrink-0')}
               </button>
             </div>
           `;
@@ -621,21 +622,24 @@
               : flavorNames.join(', ');
           if (previewText) {
             metaPreviewHtml = `
-              <p class="mt-1.5 text-[11px] text-japi-yellow/95 font-medium line-clamp-1">
-                🧋 <span class="font-bold">Sabores:</span> ${escapeHtml(previewText)}
+              <p class="mt-1.5 text-[11px] text-japi-yellow/95 font-medium flex items-center gap-1 min-w-0">
+                ${lucideIcon('cup-soda', 'w-3.5 h-3.5 shrink-0')}
+                <span class="truncate"><span class="font-bold">Sabores:</span> ${escapeHtml(previewText)}</span>
               </p>
             `;
           }
         } else if (hasIngredients && available) {
           metaPreviewHtml = `
-            <p class="mt-1.5 text-[11px] text-stone-300/90 line-clamp-1">
-              🥗 <span class="text-japi-yellow/90 font-semibold">Ingredientes:</span> ${escapeHtml(ingredients.join(', '))}
+            <p class="mt-1.5 text-[11px] text-stone-300/90 flex items-center gap-1 min-w-0">
+              ${lucideIcon('salad', 'w-3.5 h-3.5 text-japi-yellow shrink-0')}
+              <span class="truncate"><span class="text-japi-yellow/90 font-semibold">Ingredientes:</span> ${escapeHtml(ingredients.join(', '))}</span>
             </p>
           `;
         } else if (hasOptions && available) {
           metaPreviewHtml = `
             <span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-japi-yellow/12 border border-japi-yellow/25 text-[10px] font-semibold text-japi-yellow">
-              ✨ ${escapeHtml(options[0].titulo)}
+              ${lucideIcon('sparkles', 'w-3 h-3 shrink-0')}
+              <span>${escapeHtml(options[0].titulo)}</span>
             </span>
           `;
         }
@@ -666,8 +670,9 @@
                          </span>
                        </div>`
                     : product.destacado
-                      ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-charcoal-950/85 backdrop-blur-sm border border-japi-yellow/60 text-[10px] font-extrabold text-japi-yellow">
-                           ⭐ Top
+                      ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-charcoal-950/85 backdrop-blur-sm border border-japi-yellow/60 text-[10px] font-extrabold text-japi-yellow inline-flex items-center gap-1">
+                           ${lucideIcon('star', 'w-3 h-3 fill-current shrink-0')}
+                           <span>Top</span>
                          </span>`
                       : ''
                 }
@@ -702,6 +707,7 @@
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   // =========================================================================
@@ -851,7 +857,7 @@
                       ? 'border-japi-yellow bg-japi-yellow text-charcoal-950'
                       : 'border-stone-500 bg-transparent'
                   }">
-                    ${isSelected ? `<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ''}
+                    ${isSelected ? lucideIcon('check', 'w-3 h-3 stroke-[3]') : ''}
                   </span>
                   <span class="text-sm font-semibold truncate ${!isAvailable ? 'line-through text-stone-500' : ''}">
                     ${escapeHtml(item.nombre)}
@@ -887,6 +893,7 @@
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function toggleOptionItem(groupIdx, itemIdx) {
@@ -940,12 +947,13 @@
                 : 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200 hover:border-japi-yellow/50'
             }"
           >
-            <span>${isRemoved ? '✕' : '✓'}</span>
+            ${lucideIcon(isRemoved ? 'x' : 'check', 'w-3.5 h-3.5 shrink-0')}
             <span>${isRemoved ? `Sin ${escapeHtml(ing)}` : escapeHtml(ing)}</span>
           </button>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function confirmAddCustomizedProduct() {
@@ -975,7 +983,7 @@
 
     addToCart(product.id, { selectedOptions, removedIngredients, itemNote, quantity });
     closeOptionsModal();
-    showToast(`Agregado: ${product.nombre} ✅`, 'success');
+    showToast(`Agregado: ${product.nombre}`, 'success');
   }
 
   // =========================================================================
@@ -1194,15 +1202,14 @@
                 aria-label="Eliminar producto"
                 class="h-8 w-8 rounded-lg text-stone-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition ml-0.5"
               >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                </svg>
+                ${lucideIcon('trash-2', 'w-4 h-4')}
               </button>
             </div>
           </div>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function openCartModal() {
@@ -1262,9 +1269,10 @@
     els.customTimeWrapper.classList.toggle('hidden', !isCustom);
 
     const preview = getPickupLabel();
-    els.pickupPreview.textContent = preview
-      ? `⏰ Hora estimada: ${preview}`
+    els.pickupPreview.innerHTML = preview
+      ? `<span class="inline-flex items-center gap-1.5">${lucideIcon('clock', 'w-3.5 h-3.5 shrink-0')}<span>Hora estimada: ${escapeHtml(preview)}</span></span>`
       : 'Selecciona la hora exacta en la que pasarás a recoger.';
+    refreshLucideIcons();
   }
 
   function updatePaymentMethodUI() {
@@ -1279,12 +1287,13 @@
 
     if (els.cartPaymentSummary) {
       const isTransfer = state.paymentMethod === 'Transferencia';
-      const iconPath = isTransfer ? APP_CONFIG.transferIcon : APP_CONFIG.cashIcon;
+      const iconName = isTransfer ? 'smartphone' : 'banknote';
       const text = isTransfer ? 'Pago por transferencia' : 'Pago en efectivo al recoger';
       els.cartPaymentSummary.innerHTML = `
-        <img src="${iconPath}" alt="" aria-hidden="true" class="w-4 h-4 object-contain shrink-0" />
+        ${lucideIcon(iconName, 'w-4 h-4 shrink-0')}
         <span>${text}</span>
       `;
+      refreshLucideIcons();
     }
   }
 
@@ -1564,6 +1573,7 @@
 
   loadPersistedData();
   bindEvents();
+  refreshLucideIcons();
   fetchData();
 
   // Revisa el horario cada 30 segundos para abrir/cerrar automáticamente a las 9:00 a.m. y 6:00 p.m.

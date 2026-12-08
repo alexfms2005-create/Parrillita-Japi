@@ -8,7 +8,9 @@
 
   const state = {
     session: null,
-    config: { id: 1, local_abierto: true, aviso_dia: '' },
+    config: { id: 1, local_abierto: true, aviso_dia: '', categorias: [] },
+    categories: [...APP_CONFIG.defaultCategories],
+    newCategoryIcon: 'tag',
     products: [],
     selectedCategory: 'Todos',
     searchQuery: '',
@@ -68,6 +70,13 @@
     prodName: document.getElementById('prod-name'),
     prodPrice: document.getElementById('prod-price'),
     prodCategory: document.getElementById('prod-category'),
+    toggleNewCategoryBtn: document.getElementById('toggle-new-category-btn'),
+    newCategoryPanel: document.getElementById('new-category-panel'),
+    closeNewCategoryBtn: document.getElementById('close-new-category-btn'),
+    newCategoryName: document.getElementById('new-category-name'),
+    saveNewCategoryBtn: document.getElementById('save-new-category-btn'),
+    newCategoryIconPicker: document.getElementById('new-category-icon-picker'),
+    manageCategoriesList: document.getElementById('manage-categories-list'),
     prodDescription: document.getElementById('prod-description'),
     prodAvailableToggle: document.getElementById('prod-available-toggle'),
     prodFeaturedToggle: document.getElementById('prod-featured-toggle'),
@@ -289,7 +298,7 @@
       let [configRes, productsRes] = await Promise.all([
         supabaseClient
           .from('configuracion')
-          .select('id, local_abierto, aviso_dia')
+          .select('id, local_abierto, aviso_dia, categorias')
           .eq('id', 1)
           .maybeSingle(),
         supabaseClient
@@ -299,6 +308,13 @@
           .order('nombre', { ascending: true })
       ]);
 
+      if (configRes.error && /categorias/i.test(configRes.error.message || '')) {
+        configRes = await supabaseClient
+          .from('configuracion')
+          .select('id, local_abierto, aviso_dia')
+          .eq('id', 1)
+          .maybeSingle();
+      }
       if (productsRes.error && /ingredientes/i.test(productsRes.error.message || '')) {
         productsRes = await supabaseClient
           .from('productos')
@@ -326,10 +342,13 @@
             ? normalizeProductIngredients(p.ingredientes)
             : []
       }));
+      state.categories = normalizeCategories(state.config.categorias, state.products);
 
       renderConfigCard();
+      renderCategorySelect();
       renderCategoryFilters();
       renderProductsList();
+      refreshLucideIcons();
     } catch (err) {
       console.error('Error al cargar datos de admin:', err);
       showToast('Error al cargar los datos. Revisa tus políticas RLS.', 'error');
@@ -428,34 +447,192 @@
   }
 
   // =========================================================================
+  // Gestión dinámica de Categorías (con íconos Lucide)
+  // =========================================================================
+
+  function renderCategorySelect(selectedValue = null) {
+    const current = selectedValue ?? els.prodCategory.value;
+    els.prodCategory.innerHTML = state.categories
+      .map(
+        (cat) =>
+          `<option value="${escapeHtml(cat.nombre)}">${escapeHtml(cat.nombre)}</option>`
+      )
+      .join('');
+
+    if (current && state.categories.some((c) => c.nombre === current)) {
+      els.prodCategory.value = current;
+    } else if (state.categories.length > 0) {
+      els.prodCategory.value = state.categories[0].nombre;
+    }
+  }
+
+  function renderCategoryCreatorUI() {
+    const icons = APP_CONFIG.lucideCategoryIcons || ['tag', 'flame', 'utensils', 'cup-soda'];
+    els.newCategoryIconPicker.innerHTML = icons
+      .map((iconName) => {
+        const active = state.newCategoryIcon === iconName;
+        return `
+          <button
+            type="button"
+            data-pick-cat-icon="${escapeHtml(iconName)}"
+            title="${escapeHtml(iconName)}"
+            class="h-9 w-9 rounded-xl border flex items-center justify-center transition active:scale-95 ${
+              active
+                ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow shadow-sm'
+                : 'bg-stone-950 text-stone-300 border-white/10 hover:border-japi-yellow/45'
+            }"
+          >
+            ${lucideIcon(iconName, 'w-4 h-4')}
+          </button>
+        `;
+      })
+      .join('');
+
+    els.manageCategoriesList.innerHTML = state.categories
+      .map((cat) => {
+        const count = state.products.filter((p) => p.categoria === cat.nombre).length;
+        const canDelete = state.categories.length > 1 && count === 0;
+        return `
+          <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-stone-950 border border-white/10 text-xs text-stone-200">
+            ${lucideIcon(cat.icono, 'w-3.5 h-3.5 text-japi-yellow shrink-0')}
+            <span class="font-semibold">${escapeHtml(cat.nombre)}</span>
+            <span class="text-[10px] text-stone-500">(${count})</span>
+            ${
+              canDelete
+                ? `<button
+                     type="button"
+                     data-delete-category="${escapeHtml(cat.nombre)}"
+                     aria-label="Eliminar categoría ${escapeHtml(cat.nombre)}"
+                     class="h-5 w-5 rounded-md text-stone-400 hover:text-red-400 hover:bg-red-500/15 flex items-center justify-center transition"
+                   >${lucideIcon('x', 'w-3 h-3')}</button>`
+                : ''
+            }
+          </span>
+        `;
+      })
+      .join('');
+
+    refreshLucideIcons();
+  }
+
+  async function saveCategoriesToSupabase(nextCategories) {
+    if (!supabaseClient) return false;
+    const { error } = await supabaseClient.from('configuracion').upsert(
+      {
+        id: 1,
+        local_abierto: Boolean(state.config.local_abierto),
+        aviso_dia: state.config.aviso_dia || '',
+        categorias: nextCategories
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.error('Error al guardar categorías:', error);
+      if (/categorias/i.test(error.message || '')) {
+        showToast('Ejecuta schema.sql (o haz git push) para activar categorías personalizadas.', 'error');
+      } else {
+        showToast('No se pudieron guardar las categorías.', 'error');
+      }
+      return false;
+    }
+
+    state.config.categorias = nextCategories;
+    state.categories = normalizeCategories(nextCategories, state.products);
+    return true;
+  }
+
+  async function handleCreateCategory() {
+    const nombre = els.newCategoryName.value.trim();
+    if (!nombre) {
+      els.newCategoryName.focus();
+      showToast('Escribe el nombre de la nueva categoría.', 'error');
+      return;
+    }
+
+    const exists = state.categories.some(
+      (c) => c.nombre.toLowerCase() === nombre.toLowerCase()
+    );
+    if (exists) {
+      showToast(`La categoría "${nombre}" ya existe.`, 'info');
+      els.prodCategory.value =
+        state.categories.find((c) => c.nombre.toLowerCase() === nombre.toLowerCase()).nombre;
+      els.newCategoryPanel.classList.add('hidden');
+      updateCategorySpecificSections();
+      return;
+    }
+
+    const nextCategories = [
+      ...state.categories,
+      { nombre, icono: state.newCategoryIcon || 'tag' }
+    ];
+
+    els.saveNewCategoryBtn.disabled = true;
+    const ok = await saveCategoriesToSupabase(nextCategories);
+    els.saveNewCategoryBtn.disabled = false;
+    if (!ok) return;
+
+    els.newCategoryName.value = '';
+    renderCategorySelect(nombre);
+    renderCategoryFilters();
+    renderCategoryCreatorUI();
+    updateCategorySpecificSections();
+    els.newCategoryPanel.classList.add('hidden');
+    showToast(`Categoría "${nombre}" agregada.`, 'success');
+  }
+
+  async function handleDeleteCategory(catName) {
+    const inUse = state.products.some((p) => p.categoria === catName);
+    if (inUse) {
+      showToast('Cambia primero los platillos de esta categoría antes de eliminarla.', 'error');
+      return;
+    }
+    if (state.categories.length <= 1) {
+      showToast('Debe haber al menos una categoría.', 'error');
+      return;
+    }
+
+    const nextCategories = state.categories.filter((c) => c.nombre !== catName);
+    const ok = await saveCategoriesToSupabase(nextCategories);
+    if (!ok) return;
+
+    if (state.selectedCategory === catName) state.selectedCategory = 'Todos';
+    renderCategorySelect();
+    renderCategoryFilters();
+    renderCategoryCreatorUI();
+    renderProductsList();
+    showToast(`Categoría "${catName}" eliminada.`, 'info');
+  }
+
+  // =========================================================================
   // Lista de Platillos + Toggle rápido de disponibilidad
   // =========================================================================
 
   function renderCategoryFilters() {
-    const tabs = ['Todos', ...APP_CONFIG.categories];
+    const tabs = [
+      { nombre: 'Todos', icono: 'utensils-crossed' },
+      ...state.categories
+    ];
     els.adminCategoryFilters.innerHTML = tabs
       .map((cat) => {
-        const active = state.selectedCategory === cat;
-        const iconPath = APP_CONFIG.categoryIcons?.[cat];
-        const iconHtml = iconPath
-          ? `<img src="${iconPath}" alt="" aria-hidden="true" class="w-4 h-4 object-contain shrink-0" />`
-          : '';
+        const active = state.selectedCategory === cat.nombre;
         return `
           <button
             type="button"
-            data-admin-cat="${escapeHtml(cat)}"
+            data-admin-cat="${escapeHtml(cat.nombre)}"
             class="shrink-0 h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition active:scale-95 ${
               active
                 ? 'bg-japi-yellow text-charcoal-950 border-japi-yellow'
                 : 'bg-charcoal-900 text-stone-200 border-japi-yellow/15 hover:text-white'
             }"
           >
-            ${iconHtml}
-            <span>${escapeHtml(cat)}</span>
+            ${lucideIcon(cat.icono, 'w-3.5 h-3.5 shrink-0')}
+            <span>${escapeHtml(cat.nombre)}</span>
           </button>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function getFilteredAdminProducts() {
@@ -504,17 +681,19 @@
                type="button"
                data-action="edit-flavors"
                data-id="${escapeHtml(p.id)}"
-               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow active:scale-95 transition"
+               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow inline-flex items-center gap-1.5 active:scale-95 transition"
              >
-               🧋 Sabores${flavorCount ? ` (${flavorCount})` : ''}
+               ${lucideIcon('cup-soda', 'w-3.5 h-3.5 shrink-0')}
+               <span>Sabores${flavorCount ? ` (${flavorCount})` : ''}</span>
              </button>`
           : `<button
                type="button"
                data-action="edit-ingredients"
                data-id="${escapeHtml(p.id)}"
-               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow active:scale-95 transition"
+               class="h-9 px-2.5 rounded-xl bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/35 text-xs font-bold text-japi-yellow inline-flex items-center gap-1.5 active:scale-95 transition"
              >
-               🥗 Ingredientes${ingredients.length ? ` (${ingredients.length})` : ''}
+               ${lucideIcon('salad', 'w-3.5 h-3.5 shrink-0')}
+               <span>Ingredientes${ingredients.length ? ` (${ingredients.length})` : ''}</span>
              </button>`;
 
         return `
@@ -535,13 +714,13 @@
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <h3 class="font-display font-bold text-base text-white truncate">${escapeHtml(p.nombre)}</h3>
-                  ${p.destacado ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">⭐</span>` : ''}
+                  ${p.destacado ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">${lucideIcon('star', 'w-3 h-3 fill-current')}</span>` : ''}
                 </div>
                 <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
                   <p class="text-[11px] text-stone-400 truncate">${escapeHtml(p.categoria)}</p>
                   ${
                     optGroups.length > 0
-                      ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-japi-yellow/15 border border-japi-yellow/30 text-japi-yellow font-semibold">✨ ${optItemsCount} opciones</span>`
+                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-japi-yellow/15 border border-japi-yellow/30 text-japi-yellow font-semibold">${lucideIcon('sparkles', 'w-3 h-3 shrink-0')}<span>${optItemsCount} opciones</span></span>`
                       : ''
                   }
                 </div>
@@ -569,13 +748,13 @@
 
             <!-- Acciones rápidas (Sabores/Ingredientes, Editar, Eliminar) -->
             <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/5 flex-wrap">
-              <p class="text-xs text-stone-400 truncate flex-1 min-w-[120px]">
+              <p class="text-xs text-stone-400 flex items-center gap-1.5 min-w-[120px] flex-1">
                 ${
                   isDrink && flavorCount > 0
-                    ? `🧋 ${escapeHtml(optGroups[0].items.map((i) => i.nombre).join(', '))}`
+                    ? `${lucideIcon('cup-soda', 'w-3.5 h-3.5 text-japi-yellow shrink-0')}<span class="truncate">${escapeHtml(optGroups[0].items.map((i) => i.nombre).join(', '))}</span>`
                     : !isDrink && ingredients.length > 0
-                      ? `🥗 ${escapeHtml(ingredients.join(', '))}`
-                      : escapeHtml(p.descripcion || 'Sin descripción')
+                      ? `${lucideIcon('salad', 'w-3.5 h-3.5 text-japi-yellow shrink-0')}<span class="truncate">${escapeHtml(ingredients.join(', '))}</span>`
+                      : `<span class="truncate">${escapeHtml(p.descripcion || 'Sin descripción')}</span>`
                 }
               </p>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -584,9 +763,10 @@
                   type="button"
                   data-action="edit"
                   data-id="${escapeHtml(p.id)}"
-                  class="h-9 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 border border-white/10 text-xs font-semibold text-stone-200 active:scale-95 transition"
+                  class="h-9 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 border border-white/10 text-xs font-semibold text-stone-200 inline-flex items-center gap-1.5 active:scale-95 transition"
                 >
-                  ✏️ Editar
+                  ${lucideIcon('pencil', 'w-3.5 h-3.5 shrink-0')}
+                  <span>Editar</span>
                 </button>
                 <button
                   type="button"
@@ -595,7 +775,7 @@
                   aria-label="Eliminar ${escapeHtml(p.nombre)}"
                   class="h-9 w-9 rounded-xl bg-stone-900 hover:bg-red-950/60 border border-white/10 hover:border-red-500/30 text-stone-400 hover:text-red-300 flex items-center justify-center active:scale-95 transition"
                 >
-                  🗑️
+                  ${lucideIcon('trash-2', 'w-4 h-4')}
                 </button>
               </div>
             </div>
@@ -603,6 +783,7 @@
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   async function handleQuickToggleAvailable(productId, switchEl) {
@@ -630,7 +811,7 @@
     }
 
     showToast(
-      next ? `${product.nombre}: Disponible ✅` : `${product.nombre}: Marcado como Agotado`,
+      next ? `${product.nombre}: Disponible` : `${product.nombre}: Marcado como Agotado`,
       'success'
     );
   }
@@ -717,7 +898,7 @@
                   data-i="${iIdx}"
                   aria-label="Quitar opción"
                   class="h-9 w-8 rounded-lg bg-stone-950 border border-white/10 text-stone-400 hover:text-red-400 flex items-center justify-center shrink-0 transition"
-                >✕</button>
+                >${lucideIcon('x', 'w-3.5 h-3.5')}</button>
               </div>
             `;
           })
@@ -750,25 +931,27 @@
                 type="button"
                 data-opt-action="toggle-required"
                 data-g="${gIdx}"
-                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                   group.obligatorio
                     ? 'bg-japi-orange/20 border-japi-orange/50 text-ember-400'
                     : 'bg-stone-950 border-white/10 text-stone-400'
                 }"
               >
-                ${group.obligatorio ? '● Obligatorio' : '○ Opcional'}
+                ${lucideIcon(group.obligatorio ? 'circle-dot' : 'circle', 'w-3 h-3 shrink-0')}
+                <span>${group.obligatorio ? 'Obligatorio' : 'Opcional'}</span>
               </button>
               <button
                 type="button"
                 data-opt-action="toggle-multiple"
                 data-g="${gIdx}"
-                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                   group.multiple
                     ? 'bg-japi-yellow/20 border-japi-yellow/50 text-japi-yellow'
                     : 'bg-stone-950 border-white/10 text-stone-400'
                 }"
               >
-                ${group.multiple ? '☑ Varias opciones' : '◉ Solo 1 opción'}
+                ${lucideIcon(group.multiple ? 'check-square' : 'disc', 'w-3 h-3 shrink-0')}
+                <span>${group.multiple ? 'Varias opciones' : 'Solo 1 opción'}</span>
               </button>
             </div>
 
@@ -780,14 +963,16 @@
               type="button"
               data-opt-action="add-item"
               data-g="${gIdx}"
-              class="w-full h-9 rounded-xl border border-dashed border-japi-yellow/35 text-xs font-bold text-japi-yellow hover:bg-japi-yellow/10 transition"
+              class="w-full h-9 rounded-xl border border-dashed border-japi-yellow/35 text-xs font-bold text-japi-yellow hover:bg-japi-yellow/10 inline-flex items-center justify-center gap-1 transition"
             >
-              + Agregar sabor / opción
+              ${lucideIcon('plus', 'w-3.5 h-3.5 shrink-0')}
+              <span>Agregar sabor / opción</span>
             </button>
           </div>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function getFlavorGroupIndex() {
@@ -849,11 +1034,12 @@
               data-i="${iIdx}"
               aria-label="Quitar sabor"
               class="h-5 w-5 rounded-md text-stone-400 hover:text-red-400 flex items-center justify-center"
-            >✕</button>
+            >${lucideIcon('x', 'w-3 h-3')}</button>
           </div>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function addQuickFlavor() {
@@ -912,7 +1098,7 @@
                 data-remove-ingredient="${idx}"
                 aria-label="Quitar ${escapeHtml(ing)}"
                 class="h-5 w-5 rounded-md text-emerald-300/80 hover:text-red-300 hover:bg-red-500/15 flex items-center justify-center transition"
-              >✕</button>
+              >${lucideIcon('x', 'w-3 h-3')}</button>
             </span>
           `
         )
@@ -928,17 +1114,19 @@
           <button
             type="button"
             data-common-ingredient="${escapeHtml(ing)}"
-            class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold active:scale-95 transition ${
+            class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 active:scale-95 transition ${
               active
                 ? 'bg-japi-yellow/20 border-japi-yellow text-japi-yellow'
                 : 'bg-charcoal-900 border-white/10 text-stone-300 hover:border-japi-yellow/40'
             }"
           >
-            ${active ? '✓' : '+'} ${escapeHtml(ing)}
+            ${lucideIcon(active ? 'check' : 'plus', 'w-3 h-3 shrink-0')}
+            <span>${escapeHtml(ing)}</span>
           </button>
         `;
       })
       .join('');
+    refreshLucideIcons();
   }
 
   function addIngredientsFromInput() {
@@ -972,15 +1160,19 @@
     els.quickFlavorName.value = '';
     els.quickFlavorExtra.value = '0';
     els.quickIngredientInput.value = '';
+    els.newCategoryName.value = '';
+    els.newCategoryPanel.classList.add('hidden');
     els.uploadStatusText.textContent = 'Se sube al bucket menu-images (optimizada automáticamente).';
     els.uploadBtnLabel.textContent = 'Subir foto desde celular';
+
+    const defaultCat = state.categories[0]?.nombre || 'Especialidades';
 
     if (product) {
       els.productModalTitle.textContent = 'Editar platillo';
       els.prodId.value = product.id;
       els.prodName.value = product.nombre || '';
       els.prodPrice.value = product.precio ?? '';
-      els.prodCategory.value = product.categoria || APP_CONFIG.categories[0];
+      renderCategorySelect(product.categoria || defaultCat);
       els.prodDescription.value = product.descripcion || '';
       els.prodImageUrl.value = product.imagen_url || '';
       setSwitchState(els.prodAvailableToggle, Boolean(product.disponible));
@@ -997,8 +1189,9 @@
     } else {
       els.productModalTitle.textContent = 'Nuevo platillo';
       els.prodId.value = '';
-      els.prodCategory.value =
-        state.selectedCategory !== 'Todos' ? state.selectedCategory : APP_CONFIG.categories[0];
+      renderCategorySelect(
+        state.selectedCategory !== 'Todos' ? state.selectedCategory : defaultCat
+      );
       setSwitchState(els.prodAvailableToggle, true);
       setSwitchState(els.prodFeaturedToggle, false);
       updateImagePreview('');
@@ -1008,6 +1201,7 @@
 
     renderAdminOptionsEditor();
     updateCategorySpecificSections();
+    refreshLucideIcons();
     els.productModal.classList.remove('hidden-sheet');
     document.body.style.overflow = 'hidden';
 
@@ -1266,6 +1460,37 @@
     // Cambiar entre sección de Sabores (Bebidas) e Ingredientes (Comida)
     els.prodCategory.addEventListener('change', updateCategorySpecificSections);
 
+    // Creador rápido de Categorías
+    els.toggleNewCategoryBtn.addEventListener('click', () => {
+      const opening = els.newCategoryPanel.classList.contains('hidden');
+      els.newCategoryPanel.classList.toggle('hidden');
+      if (opening) {
+        renderCategoryCreatorUI();
+        els.newCategoryName.focus();
+      }
+    });
+    els.closeNewCategoryBtn.addEventListener('click', () => {
+      els.newCategoryPanel.classList.add('hidden');
+    });
+    els.saveNewCategoryBtn.addEventListener('click', handleCreateCategory);
+    els.newCategoryName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleCreateCategory();
+      }
+    });
+    els.newCategoryIconPicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-pick-cat-icon]');
+      if (!btn) return;
+      state.newCategoryIcon = btn.dataset.pickCatIcon;
+      renderCategoryCreatorUI();
+    });
+    els.manageCategoriesList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-delete-category]');
+      if (!btn) return;
+      handleDeleteCategory(btn.dataset.deleteCategory);
+    });
+
     // Editor rápido de Sabores para Bebidas
     els.quickAddFlavorBtn.addEventListener('click', addQuickFlavor);
     els.quickFlavorName.addEventListener('keydown', (e) => {
@@ -1396,4 +1621,5 @@
 
   bindEvents();
   initAuth();
+  refreshLucideIcons();
 })();
