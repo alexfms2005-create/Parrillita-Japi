@@ -24,6 +24,7 @@
 
 * {
   -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
 }
 
 html {
@@ -31,6 +32,9 @@ html {
   background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -40,6 +44,50 @@ body {
     radial-gradient(circle at 86% 2%, rgba(236, 78, 10, 0.16), transparent 40%);
   background-attachment: fixed;
   min-height: 100dvh;
+  overflow-x: clip;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+/* Contenedor fluido que se adapta limpio a cualquier nivel de zoom (50% a 400%) */
+.japi-container {
+  width: 100%;
+  max-width: 62rem;
+  margin-inline: auto;
+  padding-inline: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+/* Grid auto-adaptable: 1 col en zoom alto/móvil, 2 cols en laptop, 3 cols en pantalla ancha/zoom out */
+.japi-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19.5rem), 1fr));
+  gap: clamp(0.75rem, 2vw, 1rem);
+}
+
+/* Tarjeta con container query para que nunca se encimen precio y botones al hacer zoom */
+.dish-card {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 22rem) {
+  .dish-card-inner {
+    flex-direction: column;
+  }
+  .dish-card-thumb {
+    width: 100%;
+    height: 10.5rem;
+  }
+}
+
+/* En zoom alto con poca altura de pantalla, la barra pegajosa deja de ocupar toda la vista */
+@media (max-height: 480px) {
+  .japi-sticky-bar {
+    position: static;
+  }
 }
 
 .font-display {
@@ -67,11 +115,21 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
-/* Franja Hero a todo el ancho con el amarillo exacto de Banner.jpeg */
+/* Franja Hero a todo el ancho con altura fluida proporcional al zoom */
 .japi-hero-strip {
   background: linear-gradient(90deg, #fecb02 0%, #fcc802 52%, #f3c821 100%);
   border-bottom: 3px solid rgba(255, 208, 20, 0.55);
   box-shadow: 0 12px 34px -10px rgba(236, 78, 10, 0.35);
+}
+
+.japi-hero-img {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  max-height: clamp(7rem, 28dvh, 20rem);
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .japi-logo-ring {

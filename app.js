@@ -631,59 +631,61 @@
         }
 
         return `
-          <article ${isCustomizable && available && isOpen ? `data-card-customize="${escapeHtml(product.id)}"` : ''} class="card-surface rounded-2xl p-3 flex gap-3.5 relative overflow-hidden transition ${
+          <article ${isCustomizable && available && isOpen ? `data-card-customize="${escapeHtml(product.id)}"` : ''} class="dish-card card-surface rounded-2xl p-3 relative overflow-hidden transition ${
             available
               ? isCustomizable && isOpen
                 ? 'hover:border-japi-yellow/45 cursor-pointer'
                 : 'hover:border-white/20'
               : 'opacity-60'
           }">
-            <!-- Foto del platillo -->
-            <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-stone-900 shrink-0 ring-1 ring-white/10">
-              <img
-                src="${escapeHtml(imgSrc)}"
-                alt="${escapeHtml(product.nombre)}"
-                loading="lazy"
-                onerror="this.onerror=null;this.src='${fallbackImg}';"
-                class="w-full h-full object-cover ${available ? '' : 'grayscale'}"
-              />
-              ${
-                !available
-                  ? `<div class="absolute inset-0 bg-black/55 flex items-center justify-center">
-                       <span class="px-2 py-0.5 rounded-md bg-red-600/95 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">
-                         Agotado
-                       </span>
-                     </div>`
-                  : product.destacado
-                    ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-charcoal-950/85 backdrop-blur-sm border border-japi-yellow/60 text-[10px] font-extrabold text-japi-yellow">
-                         ⭐ Top
-                       </span>`
-                    : ''
-              }
-            </div>
-
-            <!-- Información -->
-            <div class="flex-1 min-w-0 flex flex-col justify-between">
-              <div>
-                <div class="flex items-start justify-between gap-2">
-                  <h3 class="font-display font-bold text-base text-white leading-snug">
-                    ${escapeHtml(product.nombre)}
-                  </h3>
-                </div>
-                <p class="text-xs text-stone-400 mt-1 line-clamp-2 leading-relaxed">
-                  ${escapeHtml(product.descripcion || product.categoria)}
-                </p>
-                ${metaPreviewHtml}
+            <div class="dish-card-inner flex gap-3.5 h-full">
+              <!-- Foto del platillo -->
+              <div class="dish-card-thumb relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-stone-900 shrink-0 ring-1 ring-white/10">
+                <img
+                  src="${escapeHtml(imgSrc)}"
+                  alt="${escapeHtml(product.nombre)}"
+                  loading="lazy"
+                  onerror="this.onerror=null;this.src='${fallbackImg}';"
+                  class="w-full h-full object-cover ${available ? '' : 'grayscale'}"
+                />
+                ${
+                  !available
+                    ? `<div class="absolute inset-0 bg-black/55 flex items-center justify-center">
+                         <span class="px-2 py-0.5 rounded-md bg-red-600/95 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">
+                           Agotado
+                         </span>
+                       </div>`
+                    : product.destacado
+                      ? `<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-charcoal-950/85 backdrop-blur-sm border border-japi-yellow/60 text-[10px] font-extrabold text-japi-yellow">
+                           ⭐ Top
+                         </span>`
+                      : ''
+                }
               </div>
 
-              <div class="flex items-center justify-between gap-2 mt-2.5 pt-1">
-                <div class="flex items-baseline gap-1">
-                  ${hasOptions ? `<span class="text-[10px] text-stone-400 font-medium">Desde</span>` : ''}
-                  <span class="font-display text-lg font-extrabold text-japi-yellow">
-                    ${formatMXN(product.precio)}
-                  </span>
+              <!-- Información -->
+              <div class="flex-1 min-w-0 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-display font-bold text-base text-white leading-snug break-words">
+                      ${escapeHtml(product.nombre)}
+                    </h3>
+                  </div>
+                  <p class="text-xs text-stone-400 mt-1 line-clamp-2 leading-relaxed">
+                    ${escapeHtml(product.descripcion || product.categoria)}
+                  </p>
+                  ${metaPreviewHtml}
                 </div>
-                ${actionHtml}
+
+                <div class="flex items-center justify-between flex-wrap gap-2 mt-2.5 pt-1">
+                  <div class="flex items-baseline gap-1">
+                    ${hasOptions ? `<span class="text-[10px] text-stone-400 font-medium">Desde</span>` : ''}
+                    <span class="font-display text-lg font-extrabold text-japi-yellow">
+                      ${formatMXN(product.precio)}
+                    </span>
+                  </div>
+                  ${actionHtml}
+                </div>
               </div>
             </div>
           </article>
@@ -1137,9 +1139,9 @@
           .join(', ');
 
         return `
-          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-stone-900/90 border border-white/5">
+          <div class="flex items-center justify-between flex-wrap gap-3 p-3 rounded-2xl bg-stone-900/90 border border-white/5">
             <div class="min-w-0 flex-1">
-              <p class="font-semibold text-sm text-white truncate">${escapeHtml(item.nombre)}</p>
+              <p class="font-semibold text-sm text-white break-words">${escapeHtml(item.nombre)}</p>
               ${
                 optsSummary
                   ? `<p class="text-[11px] text-japi-yellow/90 mt-0.5 leading-snug">${escapeHtml(optsSummary)}</p>`

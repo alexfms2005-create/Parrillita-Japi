@@ -516,7 +516,7 @@
           <article class="card-surface rounded-2xl p-3.5 flex flex-col gap-3 ${
             isAvailable ? '' : 'opacity-75 border-red-500/20'
           }">
-            <div class="flex items-center gap-3">
+            <div class="flex items-center flex-wrap gap-3">
               <!-- Miniatura -->
               <div class="w-16 h-16 rounded-xl overflow-hidden bg-stone-900 border border-white/10 shrink-0 flex items-center justify-center">
                 ${
@@ -666,7 +666,7 @@
           .map((item, iIdx) => {
             const avail = item.disponible !== false;
             return `
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center flex-wrap gap-1.5">
                 <input
                   type="text"
                   data-opt-field="item-nombre"
@@ -674,7 +674,7 @@
                   data-i="${iIdx}"
                   value="${escapeHtml(item.nombre || '')}"
                   placeholder="Ej. Oreo, Naranja, Grande..."
-                  class="flex-1 min-w-0 h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+                  class="flex-1 min-w-[8rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
                 />
                 <div class="relative w-20 shrink-0">
                   <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">+$</span>
