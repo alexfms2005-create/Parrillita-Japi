@@ -848,11 +848,40 @@
 
     els.adminOptionsEditor.innerHTML = state.editingOptions
       .map((group, gIdx) => {
-        const itemsRows = (group.items || [])
+        const totalGroups = state.editingOptions.length;
+        const isFirstGroup = gIdx === 0;
+        const isLastGroup = gIdx === totalGroups - 1;
+        const itemsList = group.items || [];
+
+        const itemsRows = itemsList
           .map((item, iIdx) => {
             const avail = item.disponible !== false;
+            const isFirstItem = iIdx === 0;
+            const isLastItem = iIdx === itemsList.length - 1;
             return `
               <div class="flex items-center flex-wrap gap-1.5">
+                <div class="inline-flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    data-opt-action="move-item-up"
+                    data-g="${gIdx}"
+                    data-i="${iIdx}"
+                    ${isFirstItem ? 'disabled' : ''}
+                    title="Subir opción"
+                    aria-label="Subir opción"
+                    class="h-9 w-7 rounded-lg bg-stone-950 border border-white/10 text-stone-300 hover:text-japi-yellow hover:border-japi-yellow/40 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center active:scale-90 transition"
+                  >${lucideIcon('chevron-up', 'w-3.5 h-3.5')}</button>
+                  <button
+                    type="button"
+                    data-opt-action="move-item-down"
+                    data-g="${gIdx}"
+                    data-i="${iIdx}"
+                    ${isLastItem ? 'disabled' : ''}
+                    title="Bajar opción"
+                    aria-label="Bajar opción"
+                    class="h-9 w-7 rounded-lg bg-stone-950 border border-white/10 text-stone-300 hover:text-japi-yellow hover:border-japi-yellow/40 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center active:scale-90 transition"
+                  >${lucideIcon('chevron-down', 'w-3.5 h-3.5')}</button>
+                </div>
                 <input
                   type="text"
                   data-opt-field="item-nombre"
@@ -860,7 +889,7 @@
                   data-i="${iIdx}"
                   value="${escapeHtml(item.nombre || '')}"
                   placeholder="Ej. Oreo, Naranja, Grande..."
-                  class="flex-1 min-w-[8rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+                  class="flex-1 min-w-[7rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
                 />
                 <div class="relative w-20 shrink-0">
                   <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">+$</span>
@@ -906,24 +935,47 @@
 
         return `
           <div class="rounded-2xl bg-stone-900/90 border border-japi-yellow/20 p-3 space-y-2.5">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center flex-wrap gap-1.5">
+              <span class="h-9 px-2 rounded-lg bg-japi-yellow/15 border border-japi-yellow/35 text-[11px] font-extrabold text-japi-yellow inline-flex items-center justify-center shrink-0">
+                #${gIdx + 1}
+              </span>
               <input
                 type="text"
                 data-opt-field="group-titulo"
                 data-g="${gIdx}"
                 value="${escapeHtml(group.titulo || '')}"
                 placeholder="Título del grupo (ej. Elige tu sabor)"
-                class="flex-1 h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs font-bold text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+                class="flex-1 min-w-[8rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs font-bold text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
               />
-              <button
-                type="button"
-                data-opt-action="remove-group"
-                data-g="${gIdx}"
-                aria-label="Eliminar grupo"
-                class="h-9 px-2.5 rounded-lg bg-red-950/50 border border-red-500/30 text-[11px] font-semibold text-red-300 hover:bg-red-950 transition shrink-0"
-              >
-                Quitar
-              </button>
+              <div class="inline-flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-opt-action="move-group-up"
+                  data-g="${gIdx}"
+                  ${isFirstGroup ? 'disabled' : ''}
+                  title="Subir grupo"
+                  aria-label="Subir grupo"
+                  class="h-9 w-8 rounded-lg bg-stone-950 border border-white/10 text-stone-300 hover:text-japi-yellow hover:border-japi-yellow/45 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center active:scale-90 transition"
+                >${lucideIcon('arrow-up', 'w-3.5 h-3.5')}</button>
+                <button
+                  type="button"
+                  data-opt-action="move-group-down"
+                  data-g="${gIdx}"
+                  ${isLastGroup ? 'disabled' : ''}
+                  title="Bajar grupo"
+                  aria-label="Bajar grupo"
+                  class="h-9 w-8 rounded-lg bg-stone-950 border border-white/10 text-stone-300 hover:text-japi-yellow hover:border-japi-yellow/45 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center active:scale-90 transition"
+                >${lucideIcon('arrow-down', 'w-3.5 h-3.5')}</button>
+                <button
+                  type="button"
+                  data-opt-action="remove-group"
+                  data-g="${gIdx}"
+                  aria-label="Eliminar grupo"
+                  class="h-9 px-2.5 rounded-lg bg-red-950/50 border border-red-500/30 text-[11px] font-semibold text-red-300 hover:bg-red-950 transition shrink-0"
+                >
+                  Quitar
+                </button>
+              </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -1581,7 +1633,19 @@
       const group = state.editingOptions[gIdx];
       if (!group) return;
 
-      if (action === 'remove-group') {
+      if (action === 'move-group-up' && gIdx > 0) {
+        const [moved] = state.editingOptions.splice(gIdx, 1);
+        state.editingOptions.splice(gIdx - 1, 0, moved);
+      } else if (action === 'move-group-down' && gIdx < state.editingOptions.length - 1) {
+        const [moved] = state.editingOptions.splice(gIdx, 1);
+        state.editingOptions.splice(gIdx + 1, 0, moved);
+      } else if (action === 'move-item-up' && iIdx > 0) {
+        const [moved] = group.items.splice(iIdx, 1);
+        group.items.splice(iIdx - 1, 0, moved);
+      } else if (action === 'move-item-down' && iIdx < group.items.length - 1) {
+        const [moved] = group.items.splice(iIdx, 1);
+        group.items.splice(iIdx + 1, 0, moved);
+      } else if (action === 'remove-group') {
         state.editingOptions.splice(gIdx, 1);
       } else if (action === 'toggle-required') {
         group.obligatorio = !group.obligatorio;
