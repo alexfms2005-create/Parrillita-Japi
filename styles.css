@@ -32,9 +32,18 @@ html {
   background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Escala fluida: cómodo en móvil/100%, crece al alejar zoom (25%-75%) para no verse diminuto */
+  font-size: clamp(14.5px, 0.85rem + 0.35vw, 24px);
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/* Al hacer muchísimo zoom (300%-500%, ancho efectivo <= 360px), compacta suavemente la escala base */
+@media (max-width: 360px) {
+  html {
+    font-size: clamp(12.5px, 3.8vw, 14.5px);
+  }
 }
 
 body {
@@ -45,6 +54,7 @@ body {
   background-attachment: fixed;
   min-height: 100dvh;
   overflow-x: clip;
+  overflow-wrap: break-word;
 }
 
 img,
@@ -52,19 +62,19 @@ svg {
   max-width: 100%;
 }
 
-/* Contenedor fluido que se adapta limpio a cualquier nivel de zoom (50% a 400%) */
+/* Contenedor fluido de 25% (zoom out) hasta 500% (zoom in) */
 .japi-container {
   width: 100%;
-  max-width: 62rem;
+  max-width: min(94vw, 110rem);
   margin-inline: auto;
-  padding-inline: clamp(0.75rem, 3vw, 1.5rem);
+  padding-inline: clamp(0.6rem, 2.6vw, 2rem);
 }
 
-/* Grid auto-adaptable: 1 col en zoom alto/móvil, 2 cols en laptop, 3 cols en pantalla ancha/zoom out */
+/* Grid auto-adaptable: 1 col en zoom alto/móvil -> 2-5 cols al quitar zoom o en pantallas grandes */
 .japi-menu-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19.5rem), 1fr));
-  gap: clamp(0.75rem, 2vw, 1rem);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(0.65rem, 1.6vw, 1.25rem);
 }
 
 /* Tarjeta con container query para que nunca se encimen precio y botones al hacer zoom */
@@ -73,20 +83,57 @@ svg {
   overflow-wrap: anywhere;
 }
 
-@container (max-width: 22rem) {
+@container (max-width: 21rem) {
   .dish-card-inner {
     flex-direction: column;
   }
   .dish-card-thumb {
     width: 100%;
-    height: 10.5rem;
+    height: clamp(8rem, 42cqw, 11rem);
   }
 }
 
-/* En zoom alto con poca altura de pantalla, la barra pegajosa deja de ocupar toda la vista */
-@media (max-height: 480px) {
+/* En zoom alto con poca altura de pantalla, la barra pegajosa deja de tapar el menú */
+@media (max-height: 500px) {
   .japi-sticky-bar {
     position: static;
+  }
+}
+
+/* En zoom extremo (400%-500%), el botón Iniciar sesión pasa a franja limpia sin tapar el banner */
+@media (max-width: 360px) {
+  .japi-hero-login-btn {
+    position: static;
+    display: flex;
+    width: fit-content;
+    margin: 0.4rem 0.5rem 0.45rem auto;
+  }
+}
+
+/* En pantallas muy bajas por zoom extremo, compactar el carrito flotante */
+@media (max-height: 360px) {
+  .floating-cart-bar {
+    bottom: 0.35rem;
+  }
+  #open-cart-btn {
+    min-height: 2.5rem;
+    padding-block: 0.35rem;
+    padding-inline: 0.75rem;
+  }
+  #floating-cart-subtitle {
+    display: none;
+  }
+}
+
+/* En zoom extremo (altura <= 440px), los modales scrollean completos para que SIEMPRE alcances todo */
+@media (max-height: 440px) {
+  .sheet-panel {
+    display: block !important;
+    overflow-y: auto !important;
+    max-height: 96dvh !important;
+  }
+  .sheet-body {
+    overflow: visible !important;
   }
 }
 
@@ -124,9 +171,9 @@ svg {
 
 .japi-hero-img {
   width: 100%;
-  max-width: 64rem;
+  max-width: min(96vw, 96rem);
   margin-inline: auto;
-  max-height: clamp(7rem, 28dvh, 20rem);
+  max-height: clamp(5.5rem, 26dvh, 28rem);
   height: auto;
   object-fit: contain;
   display: block;
