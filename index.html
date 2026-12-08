@@ -47,6 +47,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    try {
+      if (localStorage.getItem('parrillita_japi_theme_v1') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body class="text-stone-100 antialiased selection:bg-ember-500/30 selection:text-ember-200">
 
@@ -60,14 +67,26 @@
       alt="La Parrillita JAPI — Hechos con sabor, pasión y los mejores ingredientes"
       class="japi-hero-img select-none"
     />
-    <a
-      href="admin.html"
-      title="Iniciar sesión (Panel de dueños)"
-      aria-label="Iniciar sesión en el panel de dueños"
-      class="japi-hero-login-btn absolute top-2 right-2 sm:top-3.5 sm:right-4 min-h-[2.1rem] px-2.5 sm:px-3.5 py-1 rounded-xl bg-charcoal-950/85 backdrop-blur-md border border-japi-yellow/55 flex items-center justify-center text-[11px] sm:text-xs font-bold text-japi-yellow hover:bg-charcoal-950 hover:scale-105 active:scale-95 transition shadow-lg whitespace-nowrap"
-    >
-      Iniciar sesión
-    </a>
+    <div class="japi-hero-actions absolute top-2 right-2 sm:top-3.5 sm:right-4 flex items-center gap-1.5 sm:gap-2">
+      <button
+        type="button"
+        data-theme-toggle
+        title="Cambiar a tema claro"
+        aria-label="Cambiar a tema claro"
+        class="min-h-[2.1rem] px-2.5 sm:px-3 py-1 rounded-xl bg-charcoal-950/85 backdrop-blur-md border border-japi-yellow/55 flex items-center justify-center gap-1 text-[11px] sm:text-xs font-bold text-japi-yellow hover:bg-charcoal-950 hover:scale-105 active:scale-95 transition shadow-lg whitespace-nowrap"
+      >
+        <span data-theme-icon aria-hidden="true">☀️</span>
+        <span data-theme-label>Claro</span>
+      </button>
+      <a
+        href="admin.html"
+        title="Iniciar sesión (Panel de dueños)"
+        aria-label="Iniciar sesión en el panel de dueños"
+        class="min-h-[2.1rem] px-2.5 sm:px-3.5 py-1 rounded-xl bg-charcoal-950/85 backdrop-blur-md border border-japi-yellow/55 flex items-center justify-center text-[11px] sm:text-xs font-bold text-japi-yellow hover:bg-charcoal-950 hover:scale-105 active:scale-95 transition shadow-lg whitespace-nowrap"
+      >
+        Iniciar sesión
+      </a>
+    </div>
   </div>
 
   <!-- Cabecera de información del negocio -->

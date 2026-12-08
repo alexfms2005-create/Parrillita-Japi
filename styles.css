@@ -100,13 +100,12 @@ svg {
   }
 }
 
-/* En zoom extremo (400%-500%), el botón Iniciar sesión pasa a franja limpia sin tapar el banner */
+/* En zoom extremo (400%-500%), los botones del banner pasan a franja limpia sin tapar el banner */
 @media (max-width: 360px) {
-  .japi-hero-login-btn {
+  .japi-hero-actions {
     position: static;
-    display: flex;
-    width: fit-content;
-    margin: 0.4rem 0.5rem 0.45rem auto;
+    justify-content: flex-end;
+    padding: 0.4rem 0.5rem 0.45rem;
   }
 }
 
@@ -359,4 +358,301 @@ svg {
 /* Inputs en tema oscuro */
 input[type='time']::-webkit-calendar-picker-indicator {
   filter: invert(0.85);
+}
+
+/* ==========================================================================
+   TEMA CLARO — Paleta: Blanco (#FFFFFF), Amarillo (#FFD014), Negro (#12100E), Rojo (#C81E1E)
+   (El tema oscuro permanece exactamente igual al diseño actual)
+   ========================================================================== */
+
+html[data-theme='light'] {
+  --bg-base: #fffdf7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #fff9e6;
+  --border-subtle: rgba(18, 16, 14, 0.14);
+  --text-primary: #12100e;
+  --text-muted: #57534e;
+  color-scheme: light;
+}
+
+html[data-theme='light'],
+html[data-theme='light'] body {
+  background-color: #fffdf7;
+  color: #12100e;
+}
+
+html[data-theme='light'] body {
+  background-image:
+    radial-gradient(circle at 12% -4%, rgba(255, 208, 20, 0.24), transparent 38%),
+    radial-gradient(circle at 90% 4%, rgba(200, 30, 30, 0.08), transparent 34%);
+}
+
+html[data-theme='light'] .japi-hero-strip {
+  border-bottom: 3px solid #12100e;
+  box-shadow: 0 10px 26px -12px rgba(18, 16, 14, 0.28);
+}
+
+html[data-theme='light'] .japi-logo-ring {
+  border: 2px solid #12100e;
+  box-shadow: 0 6px 18px -6px rgba(18, 16, 14, 0.25);
+}
+
+html[data-theme='light'] .glass-bar {
+  background: rgba(255, 253, 247, 0.92);
+  border-color: rgba(18, 16, 14, 0.12) !important;
+}
+
+html[data-theme='light'] .card-surface {
+  background: #ffffff;
+  border: 1.5px solid rgba(18, 16, 14, 0.14);
+  box-shadow: 0 6px 20px -10px rgba(18, 16, 14, 0.14);
+}
+
+html[data-theme='light'] .dish-card:hover {
+  border-color: #c81e1e;
+  box-shadow: 0 10px 24px -10px rgba(200, 30, 30, 0.22);
+}
+
+/* Superficies oscuras -> blanco y crema claro */
+html[data-theme='light'] .bg-stone-950,
+html[data-theme='light'] .bg-charcoal-950,
+html[data-theme='light'] .bg-stone-950\/90,
+html[data-theme='light'] .bg-charcoal-950\/90 {
+  background-color: #ffffff !important;
+}
+
+html[data-theme='light'] .bg-stone-900,
+html[data-theme='light'] .bg-stone-900\/95,
+html[data-theme='light'] .bg-stone-900\/90,
+html[data-theme='light'] .bg-stone-900\/50,
+html[data-theme='light'] .bg-charcoal-900,
+html[data-theme='light'] .bg-charcoal-900\/95,
+html[data-theme='light'] .bg-charcoal-900\/90,
+html[data-theme='light'] .bg-charcoal-900\/50 {
+  background-color: #faf6eb !important;
+}
+
+html[data-theme='light'] .bg-stone-800,
+html[data-theme='light'] .bg-stone-800\/90,
+html[data-theme='light'] .bg-charcoal-800 {
+  background-color: #f0eadc !important;
+}
+
+/* Textos claros -> negro y gris oscuro */
+html[data-theme='light'] .text-white,
+html[data-theme='light'] .text-stone-100,
+html[data-theme='light'] .text-stone-200 {
+  color: #12100e !important;
+}
+
+html[data-theme='light'] .text-stone-300,
+html[data-theme='light'] .text-stone-400 {
+  color: #44403c !important;
+}
+
+html[data-theme='light'] .text-stone-500 {
+  color: #6b645c !important;
+}
+
+/* Acentos amarillos sobre fondo blanco -> rojo intenso o negro de alto contraste */
+html[data-theme='light'] .text-japi-yellow,
+html[data-theme='light'] .text-japi-yellow\/95,
+html[data-theme='light'] .text-japi-yellow\/90,
+html[data-theme='light'] .text-ember-400,
+html[data-theme='light'] .text-ember-300 {
+  color: #c81e1e !important;
+}
+
+/* Título principal "JAPI" en rojo fuego sobre blanco */
+html[data-theme='light'] h1 .text-japi-yellow {
+  color: #c81e1e !important;
+}
+
+/* Bordes claros -> bordes negros suaves */
+html[data-theme='light'] .border-white\/15,
+html[data-theme='light'] .border-white\/10,
+html[data-theme='light'] .border-white\/5,
+html[data-theme='light'] .border-japi-yellow\/25,
+html[data-theme='light'] .border-japi-yellow\/20,
+html[data-theme='light'] .border-japi-yellow\/15 {
+  border-color: rgba(18, 16, 14, 0.16) !important;
+}
+
+html[data-theme='light'] .ring-white\/10 {
+  --tw-ring-color: rgba(18, 16, 14, 0.14) !important;
+}
+
+/* Chips y acentos en Amarillo JAPI + borde negro */
+html[data-theme='light'] .bg-japi-yellow {
+  background-color: #ffd014 !important;
+  color: #12100e !important;
+  border-color: #12100e !important;
+}
+
+html[data-theme='light'] .bg-japi-yellow\/15,
+html[data-theme='light'] .bg-japi-yellow\/20,
+html[data-theme='light'] .bg-japi-yellow\/12 {
+  background-color: #fff2b3 !important;
+  border-color: #eab308 !important;
+  color: #12100e !important;
+}
+
+/* Botones de acción principales -> Rojo JAPI con texto blanco nítido */
+html[data-theme='light'] .bg-ember-500,
+html[data-theme='light'] .bg-japi-orange,
+html[data-theme='light'] .bg-red-600 {
+  background-color: #c81e1e !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] .bg-ember-500:hover,
+html[data-theme='light'] .bg-japi-orange:hover,
+html[data-theme='light'] .bg-red-600:hover {
+  background-color: #a81616 !important;
+}
+
+html[data-theme='light'] .bg-ember-500 *,
+html[data-theme='light'] .bg-japi-orange *,
+html[data-theme='light'] .bg-red-600 *,
+html[data-theme='light'] .bg-gradient-to-r,
+html[data-theme='light'] .bg-gradient-to-r p,
+html[data-theme='light'] .bg-gradient-to-r span:not(#floating-cart-count):not(#floating-cart-total):not(#options-add-total) {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] .bg-gradient-to-r {
+  background-image: linear-gradient(90deg, #c81e1e 0%, #e11d1d 100%) !important;
+  --tw-ring-color: #12100e !important;
+}
+
+html[data-theme='light'] #floating-cart-total,
+html[data-theme='light'] #options-add-total,
+html[data-theme='light'] #open-cart-btn svg {
+  color: #ffd014 !important;
+}
+
+html[data-theme='light'] #floating-cart-count {
+  background-color: #ffd014 !important;
+  color: #12100e !important;
+}
+
+/* Botones negros en el banner (Iniciar sesión + Tema) conservan alto contraste sobre el banner amarillo */
+html[data-theme='light'] .japi-hero-actions a,
+html[data-theme='light'] .japi-hero-actions button {
+  background-color: #12100e !important;
+  color: #ffd014 !important;
+  border-color: #12100e !important;
+}
+
+html[data-theme='light'] .japi-hero-actions a:hover,
+html[data-theme='light'] .japi-hero-actions button:hover {
+  background-color: #c81e1e !important;
+  color: #ffffff !important;
+  border-color: #12100e !important;
+}
+
+/* Badge Top sobre foto del platillo */
+html[data-theme='light'] .dish-card-thumb .bg-charcoal-950\/85 {
+  background-color: #12100e !important;
+  color: #ffd014 !important;
+  border-color: #ffd014 !important;
+}
+
+/* Estados Abierto / Cerrado / Ingredientes con buen contraste en claro */
+html[data-theme='light'] .bg-emerald-950\/40,
+html[data-theme='light'] .bg-emerald-950\/45,
+html[data-theme='light'] .bg-emerald-950\/95 {
+  background-color: #ecfdf5 !important;
+  border-color: #16a34a !important;
+}
+
+html[data-theme='light'] .text-emerald-300,
+html[data-theme='light'] .text-emerald-200,
+html[data-theme='light'] .text-emerald-100,
+html[data-theme='light'] .text-emerald-400 {
+  color: #15803d !important;
+}
+
+html[data-theme='light'] .bg-red-950\/45,
+html[data-theme='light'] .bg-red-950\/40,
+html[data-theme='light'] .bg-red-950\/50,
+html[data-theme='light'] .bg-red-950\/60,
+html[data-theme='light'] .bg-red-950\/95,
+html[data-theme='light'] .bg-red-950\/35 {
+  background-color: #fef2f2 !important;
+  border-color: #dc2626 !important;
+}
+
+html[data-theme='light'] .text-red-300,
+html[data-theme='light'] .text-red-200,
+html[data-theme='light'] .text-red-200\/80,
+html[data-theme='light'] .text-red-400,
+html[data-theme='light'] .text-red-100 {
+  color: #b91c1c !important;
+}
+
+html[data-theme='light'] .bg-amber-950\/40 {
+  background-color: #fef9c3 !important;
+  border-color: #ca8a04 !important;
+}
+
+html[data-theme='light'] .text-amber-200,
+html[data-theme='light'] .text-amber-300 {
+  color: #92400e !important;
+}
+
+/* WhatsApp CTA conserva negro sobre verde */
+html[data-theme='light'] #confirm-whatsapp-btn {
+  color: #12100e !important;
+}
+html[data-theme='light'] #confirm-whatsapp-btn * {
+  color: #12100e !important;
+}
+
+/* Switches, skeletons e inputs en modo claro */
+html[data-theme='light'] .toggle-switch {
+  background-color: #d6d3d1;
+  border-color: rgba(18, 16, 14, 0.18);
+}
+
+html[data-theme='light'] .toggle-switch[data-variant='ember'][aria-checked='true'] {
+  background-color: #c81e1e;
+}
+
+html[data-theme='light'] .skeleton {
+  background: linear-gradient(90deg, #f3efe4 25%, #e7e1d1 50%, #f3efe4 75%);
+  background-size: 800px 100%;
+}
+
+html[data-theme='light'] input[type='time']::-webkit-calendar-picker-indicator {
+  filter: none;
+}
+
+html[data-theme='light'] input,
+html[data-theme='light'] textarea,
+html[data-theme='light'] select {
+  background-color: #ffffff !important;
+  color: #12100e !important;
+  border-color: rgba(18, 16, 14, 0.22) !important;
+}
+
+html[data-theme='light'] input::placeholder,
+html[data-theme='light'] textarea::placeholder {
+  color: #78716c !important;
+}
+
+/* Etiqueta Agotado sobre foto siempre blanca sobre rojo */
+html[data-theme='light'] .bg-red-600\/95 {
+  background-color: #c81e1e !important;
+  color: #ffffff !important;
+}
+
+/* Backdrop de modales suave */
+html[data-theme='light'] .sheet-backdrop {
+  background-color: rgba(18, 16, 14, 0.55);
+}
+
+/* Toast claro */
+html[data-theme='light'] #toast-container > div {
+  box-shadow: 0 12px 28px -8px rgba(18, 16, 14, 0.25);
 }

@@ -242,6 +242,68 @@ const OPTION_TEMPLATES = {
   }
 };
 
+// Manejo compartido de Tema Claro / Oscuro (persistido en localStorage)
+const THEME_STORAGE_KEY = 'parrillita_japi_theme_v1';
+
+function getStoredTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function applyTheme(theme) {
+  const mode = theme === 'light' ? 'light' : 'dark';
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', mode);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', mode === 'light' ? '#fffdf7' : '#12100e');
+    }
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      const iconEl = btn.querySelector('[data-theme-icon]');
+      const labelEl = btn.querySelector('[data-theme-label]');
+      if (mode === 'light') {
+        if (iconEl) iconEl.textContent = '🌙';
+        if (labelEl) labelEl.textContent = 'Oscuro';
+        btn.setAttribute('aria-label', 'Cambiar a tema oscuro');
+        btn.setAttribute('title', 'Cambiar a tema oscuro');
+      } else {
+        if (iconEl) iconEl.textContent = '☀️';
+        if (labelEl) labelEl.textContent = 'Claro';
+        btn.setAttribute('aria-label', 'Cambiar a tema claro');
+        btn.setAttribute('title', 'Cambiar a tema claro');
+      }
+    });
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, mode);
+  } catch {
+    // Ignorar si almacenamiento está bloqueado
+  }
+}
+
+function initThemeSystem() {
+  if (typeof document === 'undefined') return;
+  applyTheme(getStoredTheme());
+  document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      applyTheme(current === 'light' ? 'dark' : 'light');
+    });
+  });
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initThemeSystem);
+  } else {
+    initThemeSystem();
+  }
+}
+
 // Crea y expone el cliente de Supabase si está configurado
 let supabaseClient = null;
 if (typeof window !== 'undefined' && window.supabase && isSupabaseConfigured()) {

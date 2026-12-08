@@ -47,6 +47,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    try {
+      if (localStorage.getItem('parrillita_japi_theme_v1') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body class="text-stone-100 antialiased selection:bg-ember-500/30 selection:text-ember-200">
 
@@ -56,7 +63,17 @@
   <!-- ====================================================================== -->
   <!-- PANTALLA DE LOGIN (SIN REGISTRO PÚBLICO)                               -->
   <!-- ====================================================================== -->
-  <section id="login-view" class="min-h-dvh flex flex-col items-center justify-center px-4 py-10">
+  <section id="login-view" class="relative min-h-dvh flex flex-col items-center justify-center px-4 py-10">
+    <button
+      type="button"
+      data-theme-toggle
+      title="Cambiar a tema claro"
+      aria-label="Cambiar a tema claro"
+      class="absolute top-4 right-4 h-9 px-3 rounded-xl bg-stone-900 border border-white/15 text-xs font-bold text-japi-yellow inline-flex items-center gap-1.5 active:scale-95 transition shadow-md"
+    >
+      <span data-theme-icon aria-hidden="true">☀️</span>
+      <span data-theme-label>Claro</span>
+    </button>
     <div class="w-full max-w-sm">
       <!-- Marca -->
       <div class="text-center mb-6">
@@ -151,7 +168,17 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            data-theme-toggle
+            title="Cambiar a tema claro"
+            aria-label="Cambiar a tema claro"
+            class="h-9 px-3 rounded-xl bg-stone-900 border border-white/10 text-xs font-bold text-japi-yellow hover:border-japi-yellow/40 inline-flex items-center gap-1.5 active:scale-95 transition"
+          >
+            <span data-theme-icon aria-hidden="true">☀️</span>
+            <span data-theme-label>Claro</span>
+          </button>
           <a
             href="index.html"
             target="_blank"
