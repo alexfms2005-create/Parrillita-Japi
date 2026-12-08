@@ -29,6 +29,7 @@
     notes: '',
     pickupMode: '20', // '15', '20', '30', '45', '60', 'custom'
     customPickupTime: '',
+    paymentMethod: 'Efectivo', // 'Efectivo' | 'Transferencia'
     isDemoMode: false,
     optionsModal: {
       product: null,
@@ -76,6 +77,8 @@
     customTimeWrapper: document.getElementById('custom-time-wrapper'),
     customPickupTime: document.getElementById('custom-pickup-time'),
     pickupPreview: document.getElementById('pickup-preview'),
+    paymentMethodOptions: document.getElementById('payment-method-options'),
+    cartPaymentSummary: document.getElementById('cart-payment-summary'),
     cartModalTotal: document.getElementById('cart-modal-total'),
     cartClosedWarning: document.getElementById('cart-closed-warning'),
     confirmWhatsappBtn: document.getElementById('confirm-whatsapp-btn'),
@@ -200,6 +203,8 @@
         state.notes = savedCustomer.notes || '';
         state.pickupMode = savedCustomer.pickupMode || '20';
         state.customPickupTime = savedCustomer.customPickupTime || '';
+        state.paymentMethod =
+          savedCustomer.paymentMethod === 'Transferencia' ? 'Transferencia' : 'Efectivo';
       }
     } catch {
       // Ignorar datos corruptos
@@ -226,7 +231,8 @@
           customerName: state.customerName,
           notes: state.notes,
           pickupMode: state.pickupMode,
-          customPickupTime: state.customPickupTime
+          customPickupTime: state.customPickupTime,
+          paymentMethod: state.paymentMethod
         })
       );
     } catch {
@@ -384,6 +390,7 @@
     renderMenu();
     renderFloatingCart();
     updatePickupUI();
+    updatePaymentMethodUI();
     els.loadingSkeleton.classList.add('hidden');
   }
 
@@ -1109,7 +1116,7 @@
       const { isOpen } = getStoreOpenStatus();
       els.floatingCart.classList.remove('cart-hidden');
       els.floatingCartSubtitle.textContent = isOpen
-        ? 'Para recoger · Pago en efectivo'
+        ? 'Para recoger · Efectivo o transferencia'
         : 'Local cerrado por el momento';
     } else {
       els.floatingCart.classList.add('cart-hidden');
@@ -1201,6 +1208,7 @@
   function openCartModal() {
     renderCartModalItems();
     updatePickupUI();
+    updatePaymentMethodUI();
     els.cartModal.classList.remove('hidden-sheet');
     document.body.style.overflow = 'hidden';
   }
@@ -1259,6 +1267,27 @@
       : 'Selecciona la hora exacta en la que pasarás a recoger.';
   }
 
+  function updatePaymentMethodUI() {
+    if (!els.paymentMethodOptions) return;
+    const buttons = els.paymentMethodOptions.querySelectorAll('.payment-btn');
+    buttons.forEach((btn) => {
+      const active = btn.dataset.payment === state.paymentMethod;
+      btn.className = active
+        ? 'payment-btn min-h-[2.75rem] px-3 py-2 rounded-xl border border-japi-yellow bg-japi-yellow/20 text-xs font-bold text-japi-yellow inline-flex items-center justify-center gap-2 transition'
+        : 'payment-btn min-h-[2.75rem] px-3 py-2 rounded-xl border border-white/10 bg-stone-900 text-xs font-semibold text-stone-300 hover:border-japi-yellow/40 inline-flex items-center justify-center gap-2 transition';
+    });
+
+    if (els.cartPaymentSummary) {
+      const isTransfer = state.paymentMethod === 'Transferencia';
+      const iconPath = isTransfer ? APP_CONFIG.transferIcon : APP_CONFIG.cashIcon;
+      const text = isTransfer ? 'Pago por transferencia' : 'Pago en efectivo al recoger';
+      els.cartPaymentSummary.innerHTML = `
+        <img src="${iconPath}" alt="" aria-hidden="true" class="w-4 h-4 object-contain shrink-0" />
+        <span>${text}</span>
+      `;
+    }
+  }
+
   function buildWhatsAppMessage() {
     const { total } = getCartTotals();
     const customer = state.customerName.trim();
@@ -1296,8 +1325,10 @@
       lines.push(`📝 *Notas:* ${notes}`, '');
     }
 
+    const isTransfer = state.paymentMethod === 'Transferencia';
     lines.push(
-      `💵 *Total a pagar en efectivo:* ${formatMXNExact(total)} MXN`,
+      `${isTransfer ? '📲' : '💵'} *Método de pago:* ${state.paymentMethod}`,
+      `💰 *Total a pagar:* ${formatMXNExact(total)} MXN`,
       `📍 *Recoger en:* ${APP_CONFIG.address}`,
       '',
       '¡Gracias! Quedo al pendiente de confirmación 🙌'
@@ -1511,6 +1542,17 @@
       saveCustomerPrefs();
       updatePickupUI();
     });
+
+    // Método de pago (Efectivo / Transferencia)
+    if (els.paymentMethodOptions) {
+      els.paymentMethodOptions.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-payment]');
+        if (!btn) return;
+        state.paymentMethod = btn.dataset.payment;
+        saveCustomerPrefs();
+        updatePaymentMethodUI();
+      });
+    }
 
     // Confirmar por WhatsApp
     els.confirmWhatsappBtn.addEventListener('click', handleConfirmOrder);

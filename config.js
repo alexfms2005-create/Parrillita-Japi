@@ -18,7 +18,7 @@ const APP_CONFIG = {
     openHour: 9,               // 9:00 a.m.
     closeHour: 18              // 6:00 p.m.
   },
-  paymentNote: 'Solo pagos en efectivo',
+  paymentNote: 'Efectivo y transferencia',
   whatsappPhone: '525517761141',
   storageBucket: 'menu-images',
   categories: [
@@ -32,7 +32,10 @@ const APP_CONFIG = {
     'Tacos y Antojitos': 'Imagenes/tacos%20y%20antojitos.png',
     Bebidas: 'Imagenes/bebidas.png'
   },
-  cashIcon: 'Imagenes/solo%20efectivo.png'
+  cashIcon: 'Imagenes/solo%20efectivo.png',
+  transferIcon: 'Imagenes/transferencia.png',
+  locationIcon: 'Imagenes/ubicaci%C3%B3n.png',
+  scheduleIcon: 'Imagenes/horario.png'
 };
 
 // Detecta si ya pegaste tus credenciales reales de Supabase
