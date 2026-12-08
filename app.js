@@ -266,6 +266,49 @@
       : [];
   }
 
+  // Determina si un grupo de "Solo 1 opción" define precios directos por variante (ej. $45, $55)
+  // en lugar de extras sobre el precio base (cuando TODAS sus opciones tienen precio > 0)
+  function isDirectPriceGroup(group) {
+    if (!group || group.multiple || !Array.isArray(group.items) || group.items.length === 0) {
+      return false;
+    }
+    return group.items.every((it) => Number(it.extra) > 0);
+  }
+
+  function hasAnyDirectPriceGroup(product) {
+    return getProductOptions(product).some((g) => isDirectPriceGroup(g));
+  }
+
+  function getProductDisplayPrice(product) {
+    const groups = getProductOptions(product);
+    const directGroups = groups.filter((g) => isDirectPriceGroup(g));
+    if (directGroups.length > 0) {
+      const prices = directGroups
+        .flatMap((g) => g.items.filter((it) => it.disponible !== false).map((it) => Number(it.extra) || 0))
+        .filter((p) => p > 0);
+      if (prices.length > 0) return Math.min(...prices);
+    }
+    return Number(product.precio) || 0;
+  }
+
+  function calculateUnitPrice(basePrice, selectedOptions = []) {
+    let directSum = 0;
+    let hasDirect = false;
+    let extrasSum = 0;
+
+    for (const opt of selectedOptions || []) {
+      const val = Number(opt.extra) || 0;
+      if (opt.isDirectPrice) {
+        hasDirect = true;
+        directSum += val;
+      } else {
+        extrasSum += val;
+      }
+    }
+
+    return (hasDirect ? directSum : Number(basePrice) || 0) + extrasSum;
+  }
+
   // Sincronizar carrito contra los productos reales cargados (precios y disponibilidad actual)
   function reconcileCartWithMenu() {
     if (!state.products.length || !state.cart.length) return;
@@ -284,8 +327,7 @@
         const removedIngredients = Array.isArray(item.removedIngredients)
           ? item.removedIngredients
           : [];
-        const extrasTotal = selectedOptions.reduce((sum, opt) => sum + (Number(opt.extra) || 0), 0);
-        const unitPrice = Number(fresh.precio) + extrasTotal;
+        const unitPrice = calculateUnitPrice(fresh.precio, selectedOptions);
         return {
           ...item,
           nombre: fresh.nombre,
@@ -696,7 +738,7 @@
                   <div class="flex items-baseline gap-1">
                     ${hasOptions ? `<span class="text-[10px] text-stone-400 font-medium">Desde</span>` : ''}
                     <span class="font-display text-lg font-extrabold text-japi-yellow">
-                      ${formatMXN(product.precio)}
+                      ${formatMXN(getProductDisplayPrice(product))}
                     </span>
                   </div>
                   ${actionHtml}
@@ -767,7 +809,11 @@
     };
     els.optionsModalTitle.textContent = product.nombre;
     els.optionsModalDesc.textContent = product.descripcion || product.categoria;
-    els.optionsModalBasePrice.textContent = `Precio base: ${formatMXN(product.precio)}`;
+    if (hasAnyDirectPriceGroup(product)) {
+      els.optionsModalBasePrice.textContent = `Desde ${formatMXN(getProductDisplayPrice(product))}`;
+    } else {
+      els.optionsModalBasePrice.textContent = `Precio base: ${formatMXN(product.precio)}`;
+    }
     els.optionsItemNote.value = '';
     els.optionsQtyVal.textContent = '1';
 
@@ -793,12 +839,14 @@
 
     groups.forEach((group, gIdx) => {
       const selectedSet = state.optionsModal.selections[gIdx] || new Set();
+      const directMode = isDirectPriceGroup(group);
       group.items.forEach((item, iIdx) => {
         if (selectedSet.has(iIdx) && item.disponible) {
           chosen.push({
             group: group.titulo,
             nombre: item.nombre,
-            extra: Number(item.extra) || 0
+            extra: Number(item.extra) || 0,
+            isDirectPrice: directMode
           });
         }
       });
@@ -812,8 +860,7 @@
     if (!product) return;
     const groups = getProductOptions(product);
     const chosen = getSelectedOptionsArray();
-    const extrasSum = chosen.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
-    const unitPrice = Number(product.precio) + extrasSum;
+    const unitPrice = calculateUnitPrice(product.precio, chosen);
     const total = unitPrice * state.optionsModal.quantity;
     els.optionsQtyVal.textContent = String(state.optionsModal.quantity);
 
@@ -839,9 +886,10 @@
     els.optionsGroupsContainer.innerHTML = groups
       .map((group, gIdx) => {
         const selectedSet = state.optionsModal.selections[gIdx] || new Set();
-        const badgeHtml = group.obligatorio
-          ? `<span class="px-2 py-0.5 rounded-full bg-japi-orange/20 border border-japi-orange/45 text-[10px] font-bold uppercase tracking-wider text-ember-400">Obligatorio</span>`
-          : `<span class="px-2 py-0.5 rounded-full bg-stone-800 border border-white/10 text-[10px] font-semibold uppercase tracking-wider text-stone-400">Opcional</span>`;
+        const directMode = isDirectPriceGroup(group);
+        const requiredMark = group.obligatorio
+          ? `<span class="text-ember-400 font-extrabold ml-1" title="Obligatorio">*</span>`
+          : '';
         const ruleHint = group.multiple ? 'Puedes elegir varios' : 'Elige 1 opción';
 
         const itemsHtml = group.items
@@ -849,6 +897,13 @@
             const isSelected = selectedSet.has(iIdx);
             const isAvailable = item.disponible !== false;
             const extra = Number(item.extra) || 0;
+            const priceLabel = !isAvailable
+              ? 'Agotado'
+              : directMode
+                ? formatMXN(extra)
+                : extra > 0
+                  ? `+${formatMXN(extra)}`
+                  : 'Incluido';
 
             return `
               <button
@@ -883,7 +938,7 @@
                       ? 'text-japi-yellow'
                       : 'text-stone-400 font-medium'
                 }">
-                  ${!isAvailable ? 'Agotado' : extra > 0 ? `+${formatMXN(extra)}` : 'Incluido'}
+                  ${priceLabel}
                 </span>
               </button>
             `;
@@ -892,12 +947,11 @@
 
         return `
           <div data-group-section="${gIdx}" class="space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h3 class="font-display font-bold text-sm sm:text-base text-white">${escapeHtml(group.titulo)}</h3>
-                <p class="text-[11px] text-stone-400">${ruleHint}</p>
-              </div>
-              ${badgeHtml}
+            <div>
+              <h3 class="font-display font-bold text-sm sm:text-base text-white">
+                ${escapeHtml(group.titulo)}${requiredMark}
+              </h3>
+              <p class="text-[11px] text-stone-400">${ruleHint}</p>
             </div>
             <div class="space-y-2">
               ${itemsHtml}
@@ -1037,8 +1091,7 @@
       : [];
     const itemNote = String(custom.itemNote || '').trim();
     const quantityToAdd = Math.max(1, Number(custom.quantity) || 1);
-    const extrasSum = selectedOptions.reduce((sum, o) => sum + (Number(o.extra) || 0), 0);
-    const unitPrice = Number(product.precio) + extrasSum;
+    const unitPrice = calculateUnitPrice(product.precio, selectedOptions);
     const cartKey = buildCartKey(product.id, selectedOptions, removedIngredients, itemNote);
 
     const existing = state.cart.find((item) => item.cartKey === cartKey);
@@ -1163,7 +1216,13 @@
       .map((item) => {
         const subtotal = Number(item.precio) * item.quantity;
         const optsSummary = (item.selectedOptions || [])
-          .map((o) => (Number(o.extra) > 0 ? `${o.nombre} (+${formatMXN(o.extra)})` : o.nombre))
+          .map((o) =>
+            Number(o.extra) > 0
+              ? o.isDirectPrice
+                ? `${o.nombre} (${formatMXN(o.extra)})`
+                : `${o.nombre} (+${formatMXN(o.extra)})`
+              : o.nombre
+          )
           .join(' · ');
         const removedSummary = (item.removedIngredients || [])
           .map((r) => `Sin ${r.toLowerCase()}`)

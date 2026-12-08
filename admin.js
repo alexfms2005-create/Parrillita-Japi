@@ -892,7 +892,7 @@
                   class="flex-1 min-w-[7rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
                 />
                 <div class="relative w-20 shrink-0">
-                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">+$</span>
+                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">$</span>
                   <input
                     type="number"
                     inputmode="decimal"
@@ -902,8 +902,8 @@
                     data-g="${gIdx}"
                     data-i="${iIdx}"
                     value="${Number(item.extra) || 0}"
-                    aria-label="Costo extra"
-                    class="w-full h-9 pl-6 pr-1.5 rounded-lg bg-stone-950 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
+                    aria-label="Precio o extra"
+                    class="w-full h-9 pl-5 pr-1.5 rounded-lg bg-stone-950 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
                   />
                 </div>
                 <button
