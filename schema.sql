@@ -15,7 +15,7 @@ create table if not exists public.productos (
   descripcion text not null default '',
   precio numeric(10, 2) not null check (precio >= 0),
   categoria text not null check (
-    categoria in ('Especialidades', 'Tacos y Antojitos', 'Desayunos', 'Bebidas')
+    categoria in ('Especialidades', 'Tacos y Antojitos', 'Bebidas')
   ),
   imagen_url text not null default '',
   disponible boolean not null default true,
@@ -31,6 +31,18 @@ alter table public.productos
 
 alter table public.productos
   add column if not exists ingredientes jsonb not null default '[]'::jsonb;
+
+-- Migración segura: mover cualquier platillo en 'Desayunos' a 'Tacos y Antojitos' y actualizar constraint
+update public.productos
+set categoria = 'Tacos y Antojitos'
+where categoria = 'Desayunos';
+
+alter table public.productos
+  drop constraint if exists productos_categoria_check;
+
+alter table public.productos
+  add constraint productos_categoria_check
+  check (categoria in ('Especialidades', 'Tacos y Antojitos', 'Bebidas'));
 
 create index if not exists idx_productos_categoria on public.productos (categoria);
 create index if not exists idx_productos_disponible on public.productos (disponible);
@@ -220,7 +232,7 @@ select * from (
       'Chilaquiles',
       'Totopos crujientes bañados en salsa verde o roja de la casa, acompañados de pollo o huevo estrellado, crema, queso fresco y cebolla.',
       85.00,
-      'Desayunos',
+      'Tacos y Antojitos',
       'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
       true,
       true

@@ -15,7 +15,6 @@
     Todos: '🍽️',
     Especialidades: '🔥',
     'Tacos y Antojitos': '🌮',
-    Desayunos: '🍳',
     Bebidas: '🧋'
   };
 

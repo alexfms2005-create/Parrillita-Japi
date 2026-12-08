@@ -24,7 +24,6 @@ const APP_CONFIG = {
   categories: [
     'Especialidades',
     'Tacos y Antojitos',
-    'Desayunos',
     'Bebidas'
   ]
 };
@@ -332,7 +331,7 @@ const DEMO_PRODUCTS = [
     nombre: 'Chilaquiles',
     descripcion: 'Totopos crujientes bañados en salsa verde o roja de la casa, acompañados de pollo o huevo estrellado, crema, queso fresco y cebolla.',
     precio: 85,
-    categoria: 'Desayunos',
+    categoria: 'Tacos y Antojitos',
     imagen_url: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: true,
