@@ -155,6 +155,19 @@
     return Boolean(isDrinkCategory(catName) && group && !group.multiple && !isSizeGroup(group));
   }
 
+  // Determina si un grupo de sabores en Bebidas debe mostrar/usar precios:
+  // - Si el dueño lo configuró explícitamente (con_precio true/false), se respeta tal cual.
+  // - Si es un platillo anterior sin la bandera: si NO tiene grupo Tamaño y ya tiene precios > 0, se conserva con precio.
+  function drinkFlavorGroupHasPrice(groupsList, group) {
+    if (!group || group.multiple || isSizeGroup(group)) return false;
+    if (group.con_precio === true) return true;
+    if (group.con_precio === false) return false;
+    const hasSize = Array.isArray(groupsList) && groupsList.some((g) => isSizeGroup(g));
+    const hasAnyPositivePrice =
+      Array.isArray(group.items) && group.items.some((it) => Number(it.extra) > 0);
+    return !hasSize && hasAnyPositivePrice;
+  }
+
   function formatMXN(amount) {
     const num = Number(amount) || 0;
     return new Intl.NumberFormat('es-MX', {
@@ -1071,7 +1084,7 @@
         const isLastGroup = gIdx === totalGroups - 1;
         const itemsList = group.items || [];
         const isDrinkFlavor = editingIsDrink && !group.multiple && !isSizeGroup(group);
-        const flavorHasPrice = isDrinkFlavor && Boolean(group.con_precio);
+        const flavorHasPrice = isDrinkFlavor && drinkFlavorGroupHasPrice(state.editingOptions, group);
         const hidePriceForDrinkFlavor = isDrinkFlavor && !flavorHasPrice;
         const isDrinkSize = editingIsDrink && isSizeGroup(group);
 
@@ -1313,7 +1326,7 @@
       return;
     }
 
-    const showChipPrices = Boolean(group && group.con_precio);
+    const showChipPrices = Boolean(group && drinkFlavorGroupHasPrice(state.editingOptions, group));
     els.quickFlavorsList.innerHTML = items
       .map((item, iIdx) => {
         const avail = item.disponible !== false;
@@ -1583,6 +1596,13 @@
       state.editingOptions = cloneOptions(
         typeof normalizeProductOptions === 'function' ? normalizeProductOptions(product.opciones) : []
       );
+      if (isDrinkCategory(product.categoria)) {
+        state.editingOptions = state.editingOptions.map((g) =>
+          !g.multiple && !isSizeGroup(g)
+            ? { ...g, con_precio: drinkFlavorGroupHasPrice(state.editingOptions, g) }
+            : g
+        );
+      }
       state.editingIngredients = [
         ...(typeof normalizeProductIngredients === 'function'
           ? normalizeProductIngredients(product.ingredientes)
@@ -1686,17 +1706,19 @@
         ? normalizeProductOptions(state.editingOptions)
         : [];
 
-    // En Bebidas, los sabores sin "Con precio" activado van con extra = 0;
-    // si el dueño activó "Con precio" en ese grupo, se conservan sus precios.
+    // En Bebidas, guardar explícitamente con_precio (true/false) en cada grupo de sabores:
+    // - con_precio: true -> conserva los precios asignados por el dueño para el menú cliente
+    // - con_precio: false -> solo selección de sabor (extra = 0)
     if (isDrink) {
-      cleanedOptions = cleanedOptions.map((group) =>
-        !group.multiple && !isSizeGroup(group) && !group.con_precio
-          ? {
-              ...group,
-              items: group.items.map((it) => ({ ...it, extra: 0 }))
-            }
-          : group
-      );
+      cleanedOptions = cleanedOptions.map((group) => {
+        if (group.multiple || isSizeGroup(group)) return group;
+        const keepPrice = drinkFlavorGroupHasPrice(cleanedOptions, group);
+        return {
+          ...group,
+          con_precio: keepPrice,
+          items: keepPrice ? group.items : group.items.map((it) => ({ ...it, extra: 0 }))
+        };
+      });
     }
 
     const cleanedIngredients =
@@ -1706,12 +1728,12 @@
 
     let finalPrice = Number(els.prodPrice.value);
     if (isDrink && finalPrice === 0) {
-      const sizePrices = cleanedOptions
-        .filter((g) => isSizeGroup(g))
+      const optionPrices = cleanedOptions
+        .filter((g) => isSizeGroup(g) || (!g.multiple && g.con_precio === true))
         .flatMap((g) => g.items.map((it) => Number(it.extra) || 0))
         .filter((v) => v > 0);
-      if (sizePrices.length > 0) {
-        finalPrice = Math.min(...sizePrices);
+      if (optionPrices.length > 0) {
+        finalPrice = Math.min(...optionPrices);
       }
     }
 
@@ -2112,7 +2134,7 @@
       } else if (action === 'toggle-multiple') {
         group.multiple = !group.multiple;
       } else if (action === 'toggle-con-precio') {
-        group.con_precio = !group.con_precio;
+        group.con_precio = !drinkFlavorGroupHasPrice(state.editingOptions, group);
       } else if (action === 'add-item') {
         group.items.push({ nombre: '', extra: 0, disponible: true });
       } else if (action === 'remove-item') {

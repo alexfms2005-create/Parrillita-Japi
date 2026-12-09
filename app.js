@@ -286,14 +286,6 @@
     return Boolean(group && !group.multiple && SIZE_GROUP_REGEX.test(String(group.titulo || '')));
   }
 
-  // En Bebidas, los grupos de sabores (solo 1 opción, que no son Tamaño y sin "con_precio")
-  // son únicamente para elegir sabor (sin mostrar ni cobrar precio)
-  function isDrinkFlavorGroup(product, group) {
-    return Boolean(
-      isDrinkProduct(product) && group && !group.multiple && !isSizeGroup(group) && !group.con_precio
-    );
-  }
-
   // Cualquier grupo de sabores en Bebidas (tenga o no "con_precio" activado)
   function isAnyDrinkFlavorGroup(product, group) {
     return Boolean(isDrinkProduct(product) && group && !group.multiple && !isSizeGroup(group));
@@ -301,6 +293,24 @@
 
   function hasDrinkSizeGroup(product) {
     return isDrinkProduct(product) && getProductOptions(product).some((g) => isSizeGroup(g));
+  }
+
+  // Determina si un grupo de sabores en Bebidas tiene precios activos (configurados desde el admin):
+  // - con_precio === true  -> muestra y cobra los precios asignados en el panel admin
+  // - con_precio === false -> solo sabor (sin precio)
+  // - sin bandera (legacy) -> si NO hay grupo Tamaño y ya tiene precios > 0, respeta esos precios
+  function drinkFlavorGroupHasPrice(product, group) {
+    if (!isAnyDrinkFlavorGroup(product, group)) return false;
+    if (group.con_precio === true) return true;
+    if (group.con_precio === false) return false;
+    const hasAnyPositivePrice =
+      Array.isArray(group.items) && group.items.some((it) => Number(it.extra) > 0);
+    return !hasDrinkSizeGroup(product) && hasAnyPositivePrice;
+  }
+
+  // En Bebidas, los grupos de sabores sin precio son únicamente para elegir sabor (sin mostrar ni cobrar precio)
+  function isDrinkFlavorGroup(product, group) {
+    return isAnyDrinkFlavorGroup(product, group) && !drinkFlavorGroupHasPrice(product, group);
   }
 
   // Precio real de cada tamaño de vaso en Bebidas (soporta tanto precios directos $25/$35 como base + extra)
@@ -357,7 +367,7 @@
     if (isDrinkProduct(product)) {
       const groups = getProductOptions(product);
       return groups.some(
-        (g) => isSizeGroup(g) || (!g.multiple && g.con_precio && isDirectPriceGroup(g))
+        (g) => isSizeGroup(g) || (drinkFlavorGroupHasPrice(product, g) && isDirectPriceGroup(g))
       );
     }
     return getProductOptions(product).some((g) => isDirectPriceGroup(g));
@@ -367,7 +377,7 @@
     const groups = getProductOptions(product);
     if (isDrinkProduct(product)) {
       const pricedDirectFlavorGroups = groups.filter(
-        (g) => !g.multiple && !isSizeGroup(g) && g.con_precio && isDirectPriceGroup(g)
+        (g) => drinkFlavorGroupHasPrice(product, g) && isDirectPriceGroup(g)
       );
       if (pricedDirectFlavorGroups.length > 0) {
         const prices = pricedDirectFlavorGroups
@@ -399,6 +409,45 @@
       if (prices.length > 0) return Math.min(...prices);
     }
     return Number(product.precio) || 0;
+  }
+
+  // Genera un resumen compacto de los precios asignados en el admin para mostrar en la tarjeta del menú cliente
+  function getDrinkPricesPreviewText(product, options) {
+    if (!isDrinkProduct(product) || !options.length) return '';
+
+    const parts = [];
+    const pricedFlavorGroups = options.filter(
+      (g) => drinkFlavorGroupHasPrice(product, g) && isDirectPriceGroup(g)
+    );
+    const sizeGroups = options.filter((g) => isSizeGroup(g));
+
+    if (pricedFlavorGroups.length > 0) {
+      pricedFlavorGroups.forEach((g) => {
+        const vals = g.items
+          .filter((it) => it.disponible !== false)
+          .map((it) => Number(it.extra) || 0)
+          .filter((v) => v > 0);
+        if (!vals.length) return;
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        parts.push(
+          min === max ? `${g.titulo} ${formatMXN(min)}` : `${g.titulo} ${formatMXN(min)}–${formatMXN(max)}`
+        );
+      });
+    }
+
+    if (sizeGroups.length > 0) {
+      sizeGroups.forEach((g) => {
+        g.items
+          .filter((it) => it.disponible !== false)
+          .forEach((it) => {
+            const p = getDrinkSizeItemPrice(product, g, it);
+            if (p > 0) parts.push(`${it.nombre} ${formatMXN(p)}`);
+          });
+      });
+    }
+
+    return parts.join(' · ');
   }
 
   function calculateUnitPrice(basePrice, selectedOptions = []) {
@@ -778,7 +827,7 @@
           `;
         }
 
-        // Vista previa de sabores (Bebidas) o ingredientes (Platillos) en la tarjeta
+        // Vista previa de sabores y precios (Bebidas) o ingredientes (Platillos) en la tarjeta
         let metaPreviewHtml = '';
         if (isDrink && hasOptions && available) {
           const flavorGroups = options.filter((g) => isAnyDrinkFlavorGroup(product, g));
@@ -789,12 +838,25 @@
             flavorNames.length > 4
               ? `${flavorNames.slice(0, 4).join(', ')} +${flavorNames.length - 4}`
               : flavorNames.join(', ');
-          if (previewText) {
+          const pricesPreviewText = getDrinkPricesPreviewText(product, options);
+          if (previewText || pricesPreviewText) {
             metaPreviewHtml = `
-              <p class="mt-1.5 text-[11px] text-japi-yellow/95 font-medium flex items-center gap-1 min-w-0">
-                ${lucideIcon('cup-soda', 'w-3.5 h-3.5 shrink-0')}
-                <span class="truncate"><span class="font-bold">Sabores:</span> ${escapeHtml(previewText)}</span>
-              </p>
+              ${
+                previewText
+                  ? `<p class="mt-1.5 text-[11px] text-japi-yellow/95 font-medium flex items-center gap-1 min-w-0">
+                       ${lucideIcon('cup-soda', 'w-3.5 h-3.5 shrink-0')}
+                       <span class="truncate"><span class="font-bold">Sabores:</span> ${escapeHtml(previewText)}</span>
+                     </p>`
+                  : ''
+              }
+              ${
+                pricesPreviewText
+                  ? `<p class="mt-1 text-[11px] text-stone-300/95 font-medium flex items-center gap-1 min-w-0">
+                       ${lucideIcon('tag', 'w-3 h-3 text-japi-yellow shrink-0')}
+                       <span class="truncate">${escapeHtml(pricesPreviewText)}</span>
+                     </p>`
+                  : ''
+              }
             `;
           }
         } else if (hasIngredients && available) {
