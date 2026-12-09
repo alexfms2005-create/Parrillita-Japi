@@ -1102,7 +1102,7 @@
                     type="number"
                     inputmode="decimal"
                     min="0"
-                    step="1"
+                    step="any"
                     data-opt-field="item-extra"
                     data-g="${gIdx}"
                     data-i="${iIdx}"
@@ -1694,39 +1694,85 @@
     }
   }
 
+  function syncOptionInputsFromDOM() {
+    if (!els.adminOptionsEditor) return;
+    els.adminOptionsEditor.querySelectorAll('[data-opt-field]').forEach((el) => {
+      const field = el.dataset.optField;
+      const gIdx = Number(el.dataset.g);
+      const iIdx = Number(el.dataset.i);
+      const group = state.editingOptions[gIdx];
+      if (!group) return;
+      if (field === 'group-titulo') {
+        group.titulo = el.value;
+      } else if (field === 'item-nombre' && group.items?.[iIdx]) {
+        group.items[iIdx].nombre = el.value;
+      } else if (field === 'item-extra' && group.items?.[iIdx]) {
+        const parsed = parseFloat(String(el.value).replace(',', '.'));
+        group.items[iIdx].extra = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      }
+    });
+  }
+
+  function sanitizeEditingOptions(rawOptions, isDrink) {
+    if (!Array.isArray(rawOptions)) return [];
+    const normalized = rawOptions
+      .filter((g) => g && typeof g === 'object' && Array.isArray(g.items) && g.items.length > 0)
+      .map((g) => {
+        const cleanItems = g.items
+          .filter((it) => it && typeof it === 'object' && String(it.nombre || '').trim())
+          .map((it) => {
+            const parsed = Number(it.extra);
+            return {
+              nombre: String(it.nombre).trim(),
+              extra: Number.isFinite(parsed) && parsed > 0 ? parsed : 0,
+              disponible: it.disponible !== false
+            };
+          });
+        return {
+          titulo: String(g.titulo || 'Opciones').trim(),
+          obligatorio: Boolean(g.obligatorio),
+          multiple: Boolean(g.multiple),
+          ...(typeof g.con_precio === 'boolean' ? { con_precio: g.con_precio } : {}),
+          items: cleanItems
+        };
+      })
+      .filter((g) => g.items.length > 0);
+
+    if (!isDrink) return normalized;
+
+    return normalized.map((group) => {
+      if (group.multiple || isSizeGroup(group)) return group;
+      // Si el dueño activó "Con precio" (con_precio === true) o escribió precios sin apagarlo, conservar precios
+      const keepPrice =
+        group.con_precio === true ||
+        (group.con_precio !== false && group.items.some((it) => Number(it.extra) > 0));
+      return {
+        ...group,
+        con_precio: keepPrice,
+        items: keepPrice ? group.items : group.items.map((it) => ({ ...it, extra: 0 }))
+      };
+    });
+  }
+
   async function handleSaveProduct(e) {
     e.preventDefault();
     if (!supabaseClient || state.isUploadingImage) return;
 
+    // Leer siempre el último valor escrito en los inputs del editor antes de guardar
+    syncOptionInputsFromDOM();
+
     const id = els.prodId.value.trim();
     const selectedCategory = els.prodCategory.value;
     const isDrink = isDrinkCategory(selectedCategory);
-    let cleanedOptions =
-      typeof normalizeProductOptions === 'function'
-        ? normalizeProductOptions(state.editingOptions)
-        : [];
-
-    // En Bebidas, guardar explícitamente con_precio (true/false) en cada grupo de sabores:
-    // - con_precio: true -> conserva los precios asignados por el dueño para el menú cliente
-    // - con_precio: false -> solo selección de sabor (extra = 0)
-    if (isDrink) {
-      cleanedOptions = cleanedOptions.map((group) => {
-        if (group.multiple || isSizeGroup(group)) return group;
-        const keepPrice = drinkFlavorGroupHasPrice(cleanedOptions, group);
-        return {
-          ...group,
-          con_precio: keepPrice,
-          items: keepPrice ? group.items : group.items.map((it) => ({ ...it, extra: 0 }))
-        };
-      });
-    }
+    const cleanedOptions = sanitizeEditingOptions(state.editingOptions, isDrink);
 
     const cleanedIngredients =
       typeof normalizeProductIngredients === 'function'
         ? normalizeProductIngredients(state.editingIngredients)
         : [];
 
-    let finalPrice = Number(els.prodPrice.value);
+    const rawPriceVal = String(els.prodPrice.value ?? '').trim().replace(',', '.');
+    let finalPrice = rawPriceVal === '' ? 0 : Number(rawPriceVal);
     if (isDrink && finalPrice === 0) {
       const optionPrices = cleanedOptions
         .filter((g) => isSizeGroup(g) || (!g.multiple && g.con_precio === true))
@@ -1749,8 +1795,14 @@
       ingredientes: isDrink ? [] : cleanedIngredients
     };
 
-    if (!payload.nombre || Number.isNaN(payload.precio) || payload.precio < 0) {
-      showToast('Completa el nombre y un precio válido.', 'error');
+    if (!payload.nombre) {
+      showToast('Escribe el nombre del platillo.', 'error');
+      els.prodName.focus();
+      return;
+    }
+    if (Number.isNaN(payload.precio) || payload.precio < 0) {
+      showToast('Escribe un precio válido.', 'error');
+      els.prodPrice.focus();
       return;
     }
 
@@ -2080,7 +2132,7 @@
     });
 
     // Eventos del editor visual de opciones (inputs y botones)
-    els.adminOptionsEditor.addEventListener('input', (e) => {
+    const handleOptionEditorFieldChange = (e) => {
       const el = e.target;
       const field = el.dataset.optField;
       if (!field) return;
@@ -2098,13 +2150,16 @@
       } else if (field === 'item-nombre' && group.items[iIdx]) {
         group.items[iIdx].nombre = el.value;
       } else if (field === 'item-extra' && group.items[iIdx]) {
-        group.items[iIdx].extra = Math.max(0, Number(el.value) || 0);
+        const parsed = parseFloat(String(el.value).replace(',', '.'));
+        group.items[iIdx].extra = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
       }
       if (isDrinkCategory(els.prodCategory.value)) {
         renderQuickFlavorsList();
         renderQuickSizesList();
       }
-    });
+    };
+    els.adminOptionsEditor.addEventListener('input', handleOptionEditorFieldChange);
+    els.adminOptionsEditor.addEventListener('change', handleOptionEditorFieldChange);
 
     els.adminOptionsEditor.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-opt-action]');

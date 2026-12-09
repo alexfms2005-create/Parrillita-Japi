@@ -48,7 +48,7 @@
   <!-- Lucide Icons v0.475.0 CDN -->
   <script src="https://unpkg.com/lucide@0.475.0/dist/umd/lucide.min.js"></script>
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261209c" />
   <script>
     try {
       if (localStorage.getItem('parrillita_japi_theme_v1') === 'light') {
@@ -375,7 +375,7 @@
       </div>
 
       <!-- Formulario -->
-      <form id="product-form" class="sheet-body flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
+      <form id="product-form" novalidate class="sheet-body flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
         <input id="prod-id" type="hidden" />
 
         <!-- Foto del platillo (Subida a Supabase Storage: menu-images) -->
@@ -403,7 +403,7 @@
           <!-- URL manual opcional -->
           <input
             id="prod-image-url"
-            type="url"
+            type="text"
             placeholder="O pega un enlace de imagen (opcional)"
             class="w-full h-10 rounded-xl bg-stone-900 border border-white/10 px-3 text-xs text-stone-200 placeholder:text-stone-500 focus:outline-none focus:border-ember-500"
           />
@@ -435,7 +435,7 @@
                 id="prod-price"
                 type="number"
                 inputmode="decimal"
-                step="0.50"
+                step="any"
                 min="0"
                 required
                 placeholder="85"
@@ -659,7 +659,7 @@
                   type="number"
                   inputmode="decimal"
                   min="0"
-                  step="1"
+                  step="any"
                   placeholder="25"
                   aria-label="Precio del tamaño"
                   class="w-full h-10 pl-6 pr-2 rounded-xl bg-stone-900 border border-white/10 text-xs text-japi-yellow font-bold placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
@@ -787,7 +787,7 @@
     </div>
   </div>
 
-  <script src="config.js"></script>
-  <script src="admin.js"></script>
+  <script src="config.js?v=20261209c"></script>
+  <script src="admin.js?v=20261209c"></script>
 </body>
 </html>
