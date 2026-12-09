@@ -600,48 +600,82 @@
           </div>
         </div>
 
-        <!-- SECCIÓN RÁPIDA: SABORES DE BEBIDA (visible cuando categoría = Bebidas) -->
-        <div id="admin-flavors-section" class="hidden pt-3 border-t border-white/10 space-y-2.5">
-          <div>
-            <p class="text-xs font-bold uppercase tracking-wider text-japi-yellow inline-flex items-center gap-1.5">
-              <i data-lucide="cup-soda" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-              <span>Sabores de esta bebida</span>
-            </p>
-            <p class="text-[11px] text-stone-400 mt-0.5">
-              Agrega sabores rápido (ej. Oreo, Mazapán, Taro, Naranja, Verde). Si un sabor cuesta extra, ponle el extra en pesos.
-            </p>
-          </div>
-
-          <div class="flex items-center flex-wrap gap-2">
-            <input
-              id="quick-flavor-name"
-              type="text"
-              placeholder="Nuevo sabor (ej. Mango, Pistache...)"
-              class="flex-1 min-w-[7rem] h-10 rounded-xl bg-stone-900 border border-white/10 px-3 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
-            />
-            <div class="relative w-20 shrink-0">
-              <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">+$</span>
-              <input
-                id="quick-flavor-extra"
-                type="number"
-                inputmode="decimal"
-                min="0"
-                step="1"
-                value="0"
-                aria-label="Costo extra del sabor"
-                class="w-full h-10 pl-6 pr-1.5 rounded-xl bg-stone-900 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
-              />
+        <!-- SECCIÓN RÁPIDA: SABORES Y TAMAÑOS DEL VASO (visible cuando categoría = Bebidas) -->
+        <div id="admin-flavors-section" class="hidden pt-3 border-t border-white/10 space-y-4">
+          <!-- Sabores (solo selección, sin precio) -->
+          <div class="space-y-2.5">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-japi-yellow inline-flex items-center gap-1.5">
+                <i data-lucide="cup-soda" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                <span>Sabores de esta bebida</span>
+              </p>
+              <p class="text-[11px] text-stone-400 mt-0.5">
+                Solo selección de sabor (sin precio). El precio se cobra según el tamaño del vaso.
+              </p>
             </div>
-            <button
-              id="quick-add-flavor-btn"
-              type="button"
-              class="h-10 px-3.5 rounded-xl bg-japi-yellow hover:bg-japi-gold text-charcoal-950 font-extrabold text-xs shrink-0 active:scale-95 transition"
-            >
-              + Sabor
-            </button>
+
+            <div class="flex items-center flex-wrap gap-2">
+              <input
+                id="quick-flavor-name"
+                type="text"
+                placeholder="Nuevo sabor (ej. Horchata, Fresa, Oreo...)"
+                class="flex-1 min-w-[8rem] h-10 rounded-xl bg-stone-900 border border-white/10 px-3 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+              />
+              <button
+                id="quick-add-flavor-btn"
+                type="button"
+                class="h-10 px-3.5 rounded-xl bg-japi-yellow hover:bg-japi-gold text-charcoal-950 font-extrabold text-xs shrink-0 active:scale-95 transition"
+              >
+                + Sabor
+              </button>
+            </div>
+
+            <div id="quick-flavors-list" class="flex flex-wrap gap-1.5"></div>
           </div>
 
-          <div id="quick-flavors-list" class="flex flex-wrap gap-1.5"></div>
+          <!-- Tamaños del vaso (con precio) -->
+          <div class="pt-3 border-t border-white/10 space-y-2.5">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-japi-yellow inline-flex items-center gap-1.5">
+                <i data-lucide="ruler" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+                <span>Tamaños del vaso (con precio)</span>
+              </p>
+              <p class="text-[11px] text-stone-400 mt-0.5">
+                Define el precio de cada tamaño (ej. Vaso 500 ml $25, Litro 1 L $35).
+              </p>
+            </div>
+
+            <div class="flex items-center flex-wrap gap-2">
+              <input
+                id="quick-size-name"
+                type="text"
+                placeholder="Ej. Vaso (500 ml), Litro (1 L)..."
+                class="flex-1 min-w-[8rem] h-10 rounded-xl bg-stone-900 border border-white/10 px-3 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+              />
+              <div class="relative w-24 shrink-0">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-stone-400 font-bold">$</span>
+                <input
+                  id="quick-size-price"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="1"
+                  placeholder="25"
+                  aria-label="Precio del tamaño"
+                  class="w-full h-10 pl-6 pr-2 rounded-xl bg-stone-900 border border-white/10 text-xs text-japi-yellow font-bold placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
+                />
+              </div>
+              <button
+                id="quick-add-size-btn"
+                type="button"
+                class="h-10 px-3.5 rounded-xl bg-japi-yellow hover:bg-japi-gold text-charcoal-950 font-extrabold text-xs shrink-0 active:scale-95 transition"
+              >
+                + Tamaño
+              </button>
+            </div>
+
+            <div id="quick-sizes-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
         </div>
 
         <!-- SECCIÓN RÁPIDA: INGREDIENTES DEL PLATILLO (visible para comida) -->

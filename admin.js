@@ -99,9 +99,12 @@
     prodFeaturedToggle: document.getElementById('prod-featured-toggle'),
     adminFlavorsSection: document.getElementById('admin-flavors-section'),
     quickFlavorName: document.getElementById('quick-flavor-name'),
-    quickFlavorExtra: document.getElementById('quick-flavor-extra'),
     quickAddFlavorBtn: document.getElementById('quick-add-flavor-btn'),
     quickFlavorsList: document.getElementById('quick-flavors-list'),
+    quickSizeName: document.getElementById('quick-size-name'),
+    quickSizePrice: document.getElementById('quick-size-price'),
+    quickAddSizeBtn: document.getElementById('quick-add-size-btn'),
+    quickSizesList: document.getElementById('quick-sizes-list'),
     adminIngredientsSection: document.getElementById('admin-ingredients-section'),
     quickIngredientInput: document.getElementById('quick-ingredient-input'),
     quickAddIngredientBtn: document.getElementById('quick-add-ingredient-btn'),
@@ -136,6 +139,20 @@
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
+  }
+
+  const SIZE_GROUP_REGEX = /tama[nñ]|medida|presentaci|vaso|litro|onza|\boz\b/i;
+
+  function isDrinkCategory(catName) {
+    return normalizeText(catName || '').includes('bebida');
+  }
+
+  function isSizeGroup(group) {
+    return Boolean(group && !group.multiple && SIZE_GROUP_REGEX.test(String(group.titulo || '')));
+  }
+
+  function isDrinkFlavorGroup(group, catName = els.prodCategory?.value) {
+    return Boolean(isDrinkCategory(catName) && group && !group.multiple && !isSizeGroup(group));
   }
 
   function formatMXN(amount) {
@@ -861,14 +878,18 @@
     els.adminProductsList.innerHTML = list
       .map((p) => {
         const isAvailable = Boolean(p.disponible);
-        const isDrink = p.categoria === 'Bebidas';
+        const isDrink = isDrinkCategory(p.categoria);
         const optGroups =
           typeof normalizeProductOptions === 'function' ? normalizeProductOptions(p.opciones) : [];
         const ingredients =
           typeof normalizeProductIngredients === 'function'
             ? normalizeProductIngredients(p.ingredientes)
             : [];
-        const flavorCount = isDrink && optGroups.length > 0 ? optGroups[0].items.length : 0;
+        const flavorCount = isDrink
+          ? optGroups
+              .filter((g) => !g.multiple && !isSizeGroup(g))
+              .reduce((sum, g) => sum + g.items.length, 0)
+          : 0;
         const optItemsCount = optGroups.reduce((sum, g) => sum + g.items.length, 0);
 
         const quickSubmenuBtn = isDrink
@@ -1041,18 +1062,41 @@
       return;
     }
 
+    const editingIsDrink = isDrinkCategory(els.prodCategory?.value);
+
     els.adminOptionsEditor.innerHTML = state.editingOptions
       .map((group, gIdx) => {
         const totalGroups = state.editingOptions.length;
         const isFirstGroup = gIdx === 0;
         const isLastGroup = gIdx === totalGroups - 1;
         const itemsList = group.items || [];
+        const hidePriceForDrinkFlavor = editingIsDrink && !group.multiple && !isSizeGroup(group);
+        const isDrinkSize = editingIsDrink && isSizeGroup(group);
 
         const itemsRows = itemsList
           .map((item, iIdx) => {
             const avail = item.disponible !== false;
             const isFirstItem = iIdx === 0;
             const isLastItem = iIdx === itemsList.length - 1;
+            const priceInputHtml = hidePriceForDrinkFlavor
+              ? ''
+              : `
+                <div class="relative w-20 shrink-0">
+                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">$</span>
+                  <input
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="1"
+                    data-opt-field="item-extra"
+                    data-g="${gIdx}"
+                    data-i="${iIdx}"
+                    value="${Number(item.extra) || 0}"
+                    aria-label="${isDrinkSize ? 'Precio del vaso' : 'Precio o extra'}"
+                    class="w-full h-9 pl-5 pr-1.5 rounded-lg bg-stone-950 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
+                  />
+                </div>
+              `;
             return `
               <div class="flex items-center flex-wrap gap-1.5">
                 <div class="inline-flex items-center gap-0.5 shrink-0">
@@ -1083,24 +1127,10 @@
                   data-g="${gIdx}"
                   data-i="${iIdx}"
                   value="${escapeHtml(item.nombre || '')}"
-                  placeholder="Ej. Oreo, Naranja, Grande..."
+                  placeholder="${isDrinkSize ? 'Ej. Vaso (500 ml), Litro (1 L)...' : 'Ej. Horchata, Fresa, Oreo...'}"
                   class="flex-1 min-w-[7rem] h-9 rounded-lg bg-stone-950 border border-white/10 px-2.5 text-xs text-white placeholder:text-stone-500 focus:outline-none focus:border-japi-yellow"
                 />
-                <div class="relative w-20 shrink-0">
-                  <span class="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-stone-400">$</span>
-                  <input
-                    type="number"
-                    inputmode="decimal"
-                    min="0"
-                    step="1"
-                    data-opt-field="item-extra"
-                    data-g="${gIdx}"
-                    data-i="${iIdx}"
-                    value="${Number(item.extra) || 0}"
-                    aria-label="Precio o extra"
-                    class="w-full h-9 pl-5 pr-1.5 rounded-lg bg-stone-950 border border-white/10 text-xs text-japi-yellow font-bold focus:outline-none focus:border-japi-yellow"
-                  />
-                </div>
+                ${priceInputHtml}
                 <button
                   type="button"
                   data-opt-action="toggle-item-avail"
@@ -1200,6 +1230,13 @@
                 ${lucideIcon(group.multiple ? 'check-square' : 'disc', 'w-3 h-3 shrink-0')}
                 <span>${group.multiple ? 'Varias opciones' : 'Solo 1 opción'}</span>
               </button>
+              ${
+                hidePriceForDrinkFlavor
+                  ? `<span class="px-2 py-1 rounded-lg bg-stone-950 border border-white/10 text-[10px] font-semibold text-stone-400">Solo sabor (sin precio)</span>`
+                  : isDrinkSize
+                    ? `<span class="px-2 py-1 rounded-lg bg-japi-yellow/12 border border-japi-yellow/30 text-[10px] font-bold text-japi-yellow">Precio del vaso</span>`
+                    : ''
+              }
             </div>
 
             <div class="space-y-2 pt-1">
@@ -1224,18 +1261,26 @@
 
   function getFlavorGroupIndex() {
     if (!state.editingOptions.length) return -1;
-    const matchIdx = state.editingOptions.findIndex((g) =>
-      /sabor|jugo|agua|frapp/i.test(g.titulo || '')
+    const matchIdx = state.editingOptions.findIndex(
+      (g) => !g.multiple && !isSizeGroup(g) && /sabor|jugo|agua|frapp|tradicional|especial/i.test(g.titulo || '')
     );
-    return matchIdx !== -1 ? matchIdx : 0;
+    if (matchIdx !== -1) return matchIdx;
+    return state.editingOptions.findIndex((g) => !g.multiple && !isSizeGroup(g));
+  }
+
+  function getSizeGroupIndex() {
+    if (!state.editingOptions.length) return -1;
+    return state.editingOptions.findIndex((g) => isSizeGroup(g));
   }
 
   function updateCategorySpecificSections() {
-    const isDrink = els.prodCategory.value === 'Bebidas';
+    const isDrink = isDrinkCategory(els.prodCategory.value);
     els.adminFlavorsSection.classList.toggle('hidden', !isDrink);
     els.adminIngredientsSection.classList.toggle('hidden', isDrink);
+    renderAdminOptionsEditor();
     if (isDrink) {
       renderQuickFlavorsList();
+      renderQuickSizesList();
     } else {
       renderAdminIngredientsEditor();
     }
@@ -1256,7 +1301,6 @@
     els.quickFlavorsList.innerHTML = items
       .map((item, iIdx) => {
         const avail = item.disponible !== false;
-        const extra = Number(item.extra) || 0;
         return `
           <div class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
             avail
@@ -1264,7 +1308,6 @@
               : 'bg-red-950/35 border-red-500/30 text-stone-400 line-through'
           }">
             <span class="font-semibold">${escapeHtml(item.nombre || 'Sin nombre')}</span>
-            ${extra > 0 ? `<span class="text-[10px] font-bold text-japi-yellow">+${formatMXN(extra)}</span>` : ''}
             <button
               type="button"
               data-quick-flavor="toggle"
@@ -1291,7 +1334,6 @@
 
   function addQuickFlavor() {
     const name = els.quickFlavorName.value.trim();
-    const extra = Math.max(0, Number(els.quickFlavorExtra.value) || 0);
     if (!name) {
       els.quickFlavorName.focus();
       return;
@@ -1318,14 +1360,108 @@
 
     state.editingOptions[gIdx].items.push({
       nombre: name,
-      extra,
+      extra: 0,
       disponible: true
     });
 
     els.quickFlavorName.value = '';
-    els.quickFlavorExtra.value = '0';
     els.quickFlavorName.focus();
     renderQuickFlavorsList();
+    renderAdminOptionsEditor();
+  }
+
+  function renderQuickSizesList() {
+    if (!els.quickSizesList) return;
+    const gIdx = getSizeGroupIndex();
+    const group = gIdx !== -1 ? state.editingOptions[gIdx] : null;
+    const items = group ? group.items || [] : [];
+
+    if (!items.length) {
+      els.quickSizesList.innerHTML = `
+        <p class="text-[11px] text-stone-500">Aún no hay tamaños. Agrega uno arriba (ej. Vaso 500 ml $25, Litro 1 L $35).</p>
+      `;
+      return;
+    }
+
+    els.quickSizesList.innerHTML = items
+      .map((item, iIdx) => {
+        const avail = item.disponible !== false;
+        const price = Number(item.extra) || 0;
+        return `
+          <div class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
+            avail
+              ? 'bg-charcoal-900 border-japi-yellow/35 text-white'
+              : 'bg-red-950/35 border-red-500/30 text-stone-400 line-through'
+          }">
+            <span class="font-semibold">${escapeHtml(item.nombre || 'Sin nombre')}</span>
+            <span class="text-[11px] font-extrabold text-japi-yellow">${formatMXN(price)}</span>
+            <button
+              type="button"
+              data-quick-size="toggle"
+              data-g="${gIdx}"
+              data-i="${iIdx}"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                avail ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/25 text-red-300'
+              }"
+            >${avail ? 'ON' : 'OFF'}</button>
+            <button
+              type="button"
+              data-quick-size="remove"
+              data-g="${gIdx}"
+              data-i="${iIdx}"
+              aria-label="Quitar tamaño"
+              class="h-5 w-5 rounded-md text-stone-400 hover:text-red-400 flex items-center justify-center"
+            >${lucideIcon('x', 'w-3 h-3')}</button>
+          </div>
+        `;
+      })
+      .join('');
+    refreshLucideIcons();
+  }
+
+  function addQuickSize() {
+    if (!els.quickSizeName || !els.quickSizePrice) return;
+    const name = els.quickSizeName.value.trim();
+    const price = Math.max(0, Number(els.quickSizePrice.value) || 0);
+    if (!name) {
+      els.quickSizeName.focus();
+      return;
+    }
+    if (price <= 0) {
+      showToast('Escribe el precio del vaso para este tamaño.', 'error');
+      els.quickSizePrice.focus();
+      return;
+    }
+
+    let gIdx = getSizeGroupIndex();
+    if (gIdx === -1) {
+      state.editingOptions.push({
+        titulo: 'Tamaño',
+        obligatorio: true,
+        multiple: false,
+        items: []
+      });
+      gIdx = state.editingOptions.length - 1;
+    }
+
+    const exists = state.editingOptions[gIdx].items.some(
+      (it) => String(it.nombre || '').trim().toLowerCase() === name.toLowerCase()
+    );
+    if (exists) {
+      showToast(`El tamaño "${name}" ya existe.`, 'info');
+      return;
+    }
+
+    state.editingOptions[gIdx].items.push({
+      nombre: name,
+      extra: price,
+      disponible: true
+    });
+
+    els.quickSizeName.value = '';
+    els.quickSizePrice.value = '';
+    els.quickSizeName.focus();
+    renderQuickSizesList();
     renderAdminOptionsEditor();
   }
 
@@ -1405,7 +1541,8 @@
     els.productForm.reset();
     els.prodImageFile.value = '';
     els.quickFlavorName.value = '';
-    els.quickFlavorExtra.value = '0';
+    if (els.quickSizeName) els.quickSizeName.value = '';
+    if (els.quickSizePrice) els.quickSizePrice.value = '';
     els.quickIngredientInput.value = '';
     els.newCategoryName.value = '';
     els.newCategoryPanel.classList.add('hidden');
@@ -1524,25 +1661,51 @@
     if (!supabaseClient || state.isUploadingImage) return;
 
     const id = els.prodId.value.trim();
-    const cleanedOptions =
+    const selectedCategory = els.prodCategory.value;
+    const isDrink = isDrinkCategory(selectedCategory);
+    let cleanedOptions =
       typeof normalizeProductOptions === 'function'
         ? normalizeProductOptions(state.editingOptions)
         : [];
+
+    // En Bebidas, los sabores no llevan precio (extra = 0); el precio se define en el tamaño del vaso
+    if (isDrink) {
+      cleanedOptions = cleanedOptions.map((group) =>
+        !group.multiple && !isSizeGroup(group)
+          ? {
+              ...group,
+              items: group.items.map((it) => ({ ...it, extra: 0 }))
+            }
+          : group
+      );
+    }
+
     const cleanedIngredients =
       typeof normalizeProductIngredients === 'function'
         ? normalizeProductIngredients(state.editingIngredients)
         : [];
 
+    let finalPrice = Number(els.prodPrice.value);
+    if (isDrink && finalPrice === 0) {
+      const sizePrices = cleanedOptions
+        .filter((g) => isSizeGroup(g))
+        .flatMap((g) => g.items.map((it) => Number(it.extra) || 0))
+        .filter((v) => v > 0);
+      if (sizePrices.length > 0) {
+        finalPrice = Math.min(...sizePrices);
+      }
+    }
+
     const payload = {
       nombre: els.prodName.value.trim(),
-      precio: Number(els.prodPrice.value),
-      categoria: els.prodCategory.value,
+      precio: finalPrice,
+      categoria: selectedCategory,
       descripcion: els.prodDescription.value.trim(),
       imagen_url: els.prodImageUrl.value.trim(),
       disponible: getSwitchState(els.prodAvailableToggle),
       destacado: getSwitchState(els.prodFeaturedToggle),
       opciones: cleanedOptions,
-      ingredientes: els.prodCategory.value === 'Bebidas' ? [] : cleanedIngredients
+      ingredientes: isDrink ? [] : cleanedIngredients
     };
 
     if (!payload.nombre || Number.isNaN(payload.precio) || payload.precio < 0) {
@@ -1776,7 +1939,7 @@
     });
     els.confirmDeleteCategoryBtn.addEventListener('click', confirmDeleteCategory);
 
-    // Editor rápido de Sabores para Bebidas
+    // Editor rápido de Sabores y Tamaños para Bebidas
     els.quickAddFlavorBtn.addEventListener('click', addQuickFlavor);
     els.quickFlavorName.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -1800,6 +1963,44 @@
       renderQuickFlavorsList();
       renderAdminOptionsEditor();
     });
+
+    if (els.quickAddSizeBtn) {
+      els.quickAddSizeBtn.addEventListener('click', addQuickSize);
+    }
+    if (els.quickSizeName) {
+      els.quickSizeName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          els.quickSizePrice?.focus();
+        }
+      });
+    }
+    if (els.quickSizePrice) {
+      els.quickSizePrice.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addQuickSize();
+        }
+      });
+    }
+    if (els.quickSizesList) {
+      els.quickSizesList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-quick-size]');
+        if (!btn) return;
+        const gIdx = Number(btn.dataset.g);
+        const iIdx = Number(btn.dataset.i);
+        const group = state.editingOptions[gIdx];
+        if (!group || !group.items[iIdx]) return;
+
+        if (btn.dataset.quickSize === 'toggle') {
+          group.items[iIdx].disponible = group.items[iIdx].disponible === false;
+        } else if (btn.dataset.quickSize === 'remove') {
+          group.items.splice(iIdx, 1);
+        }
+        renderQuickSizesList();
+        renderAdminOptionsEditor();
+      });
+    }
 
     // Editor rápido de Ingredientes para Platillos
     els.quickAddIngredientBtn.addEventListener('click', addIngredientsFromInput);
@@ -1848,13 +2049,20 @@
       if (!group) return;
 
       if (field === 'group-titulo') {
+        const wasSize = isSizeGroup(group);
         group.titulo = el.value;
+        if (isDrinkCategory(els.prodCategory.value) && wasSize !== isSizeGroup(group)) {
+          renderAdminOptionsEditor();
+        }
       } else if (field === 'item-nombre' && group.items[iIdx]) {
         group.items[iIdx].nombre = el.value;
       } else if (field === 'item-extra' && group.items[iIdx]) {
         group.items[iIdx].extra = Math.max(0, Number(el.value) || 0);
       }
-      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
+      if (isDrinkCategory(els.prodCategory.value)) {
+        renderQuickFlavorsList();
+        renderQuickSizesList();
+      }
     });
 
     els.adminOptionsEditor.addEventListener('click', (e) => {
@@ -1892,7 +2100,10 @@
         group.items[iIdx].disponible = group.items[iIdx].disponible === false;
       }
       renderAdminOptionsEditor();
-      if (els.prodCategory.value === 'Bebidas') renderQuickFlavorsList();
+      if (isDrinkCategory(els.prodCategory.value)) {
+        renderQuickFlavorsList();
+        renderQuickSizesList();
+      }
     });
 
     els.productForm.addEventListener('submit', handleSaveProduct);

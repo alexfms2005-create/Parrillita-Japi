@@ -304,10 +304,10 @@ select
       "multiple": false,
       "items": [
         {"nombre": "Naranja", "extra": 0, "disponible": true},
-        {"nombre": "Verde (nopal, piña y apio)", "extra": 5, "disponible": true},
+        {"nombre": "Verde (nopal, piña y apio)", "extra": 0, "disponible": true},
         {"nombre": "Zanahoria", "extra": 0, "disponible": true},
         {"nombre": "Toronja", "extra": 0, "disponible": true},
-        {"nombre": "Betabel con naranja", "extra": 5, "disponible": true}
+        {"nombre": "Betabel con naranja", "extra": 0, "disponible": true}
       ]
     },
     {
@@ -315,8 +315,8 @@ select
       "obligatorio": true,
       "multiple": false,
       "items": [
-        {"nombre": "Vaso (500 ml)", "extra": 0, "disponible": true},
-        {"nombre": "Litro (1 L)", "extra": 25, "disponible": true}
+        {"nombre": "Vaso (500 ml)", "extra": 30, "disponible": true},
+        {"nombre": "Litro (1 L)", "extra": 50, "disponible": true}
       ]
     }
   ]'::jsonb
@@ -324,7 +324,7 @@ where not exists (
   select 1 from public.productos where lower(nombre) like '%jugo%'
 );
 
--- Submenú para Frappé
+-- Submenú para Frappé (sabores sin precio; precio según tamaño del vaso)
 update public.productos
 set opciones = '[
   {
@@ -337,7 +337,7 @@ set opciones = '[
       {"nombre": "Moka", "extra": 0, "disponible": true},
       {"nombre": "Cajeta", "extra": 0, "disponible": true},
       {"nombre": "Fresa", "extra": 0, "disponible": true},
-      {"nombre": "Taro", "extra": 5, "disponible": true}
+      {"nombre": "Taro", "extra": 0, "disponible": true}
     ]
   },
   {
@@ -345,8 +345,8 @@ set opciones = '[
     "obligatorio": true,
     "multiple": false,
     "items": [
-      {"nombre": "Mediano (16 oz)", "extra": 0, "disponible": true},
-      {"nombre": "Grande (20 oz)", "extra": 15, "disponible": true}
+      {"nombre": "Mediano (16 oz)", "extra": 45, "disponible": true},
+      {"nombre": "Grande (20 oz)", "extra": 55, "disponible": true}
     ]
   },
   {
@@ -362,7 +362,7 @@ set opciones = '[
 where lower(nombre) like '%frapp%'
   and (opciones is null or opciones = '[]'::jsonb);
 
--- Submenú para Aguas / Agua de Taro
+-- Submenú para Aguas / Agua de Taro (sabores sin precio; precio según tamaño del vaso)
 update public.productos
 set opciones = '[
   {
@@ -374,7 +374,7 @@ set opciones = '[
       {"nombre": "Horchata", "extra": 0, "disponible": true},
       {"nombre": "Jamaica", "extra": 0, "disponible": true},
       {"nombre": "Limón con chía", "extra": 0, "disponible": true},
-      {"nombre": "Fresa con crema", "extra": 5, "disponible": true}
+      {"nombre": "Fresa con crema", "extra": 0, "disponible": true}
     ]
   },
   {
@@ -382,8 +382,8 @@ set opciones = '[
     "obligatorio": true,
     "multiple": false,
     "items": [
-      {"nombre": "Vaso (500 ml)", "extra": 0, "disponible": true},
-      {"nombre": "Litro (1 L)", "extra": 20, "disponible": true}
+      {"nombre": "Vaso (500 ml)", "extra": 25, "disponible": true},
+      {"nombre": "Litro (1 L)", "extra": 35, "disponible": true}
     ]
   }
 ]'::jsonb

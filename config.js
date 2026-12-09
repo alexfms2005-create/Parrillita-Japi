@@ -270,7 +270,7 @@ const OPTION_TEMPLATES = {
       { nombre: 'Horchata', extra: 0, disponible: true },
       { nombre: 'Jamaica', extra: 0, disponible: true },
       { nombre: 'Limón con chía', extra: 0, disponible: true },
-      { nombre: 'Fresa con crema', extra: 5, disponible: true }
+      { nombre: 'Fresa con crema', extra: 0, disponible: true }
     ]
   },
   frappes: {
@@ -283,7 +283,7 @@ const OPTION_TEMPLATES = {
       { nombre: 'Moka', extra: 0, disponible: true },
       { nombre: 'Cajeta', extra: 0, disponible: true },
       { nombre: 'Fresa', extra: 0, disponible: true },
-      { nombre: 'Taro', extra: 5, disponible: true }
+      { nombre: 'Taro', extra: 0, disponible: true }
     ]
   },
   jugos: {
@@ -292,10 +292,10 @@ const OPTION_TEMPLATES = {
     multiple: false,
     items: [
       { nombre: 'Naranja', extra: 0, disponible: true },
-      { nombre: 'Verde (nopal, piña y apio)', extra: 5, disponible: true },
+      { nombre: 'Verde (nopal, piña y apio)', extra: 0, disponible: true },
       { nombre: 'Zanahoria', extra: 0, disponible: true },
       { nombre: 'Toronja', extra: 0, disponible: true },
-      { nombre: 'Betabel con naranja', extra: 5, disponible: true }
+      { nombre: 'Betabel con naranja', extra: 0, disponible: true }
     ]
   },
   tamanos: {
@@ -303,8 +303,8 @@ const OPTION_TEMPLATES = {
     obligatorio: true,
     multiple: false,
     items: [
-      { nombre: 'Mediano (500 ml)', extra: 0, disponible: true },
-      { nombre: 'Grande / Litro', extra: 15, disponible: true }
+      { nombre: 'Vaso (500 ml)', extra: 25, disponible: true },
+      { nombre: 'Litro (1 L)', extra: 35, disponible: true }
     ]
   },
   salsas: {
@@ -494,7 +494,7 @@ const DEMO_PRODUCTS = [
     id: 6,
     nombre: 'Agua de Taro',
     descripcion: 'Refrescante y cremosa agua preparada al día. Elige tu sabor favorito y el tamaño.',
-    precio: 40,
+    precio: 25,
     categoria: 'Bebidas',
     imagen_url: 'https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=800&q=80',
     disponible: true,
@@ -504,23 +504,45 @@ const DEMO_PRODUCTS = [
   {
     id: 7,
     nombre: 'Frappé',
-    descripcion: 'Bebida helada y cremosa batida al momento, coronada con crema batida. Elige tu sabor favorito.',
-    precio: 55,
+    descripcion: 'Bebida helada y cremosa batida al momento, coronada con crema batida. Elige tu sabor favorito y tamaño.',
+    precio: 45,
     categoria: 'Bebidas',
     imagen_url: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: false,
-    opciones: [OPTION_TEMPLATES.frappes, OPTION_TEMPLATES.tamanos]
+    opciones: [
+      OPTION_TEMPLATES.frappes,
+      {
+        titulo: 'Tamaño',
+        obligatorio: true,
+        multiple: false,
+        items: [
+          { nombre: 'Mediano (16 oz)', extra: 45, disponible: true },
+          { nombre: 'Grande (20 oz)', extra: 55, disponible: true }
+        ]
+      }
+    ]
   },
   {
     id: 8,
     nombre: 'Jugos Naturales',
     descripcion: 'Jugo recién exprimido al momento. Elige tu combinación favorita y el tamaño.',
-    precio: 40,
+    precio: 30,
     categoria: 'Bebidas',
     imagen_url: 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80',
     disponible: true,
     destacado: false,
-    opciones: [OPTION_TEMPLATES.jugos, OPTION_TEMPLATES.tamanos]
+    opciones: [
+      OPTION_TEMPLATES.jugos,
+      {
+        titulo: 'Tamaño',
+        obligatorio: true,
+        multiple: false,
+        items: [
+          { nombre: 'Vaso (500 ml)', extra: 30, disponible: true },
+          { nombre: 'Litro (1 L)', extra: 50, disponible: true }
+        ]
+      }
+    ]
   }
 ];

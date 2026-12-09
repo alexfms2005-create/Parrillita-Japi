@@ -275,10 +275,37 @@
       : [];
   }
 
+  // Detecta productos en la categoría Bebidas y grupos de tamaño del vaso
+  function isDrinkProduct(product) {
+    return normalizeText(product?.categoria || '').includes('bebida');
+  }
+
+  const SIZE_GROUP_REGEX = /tama[nñ]|medida|presentaci|vaso|litro|onza|\boz\b/i;
+
+  function isSizeGroup(group) {
+    return Boolean(group && !group.multiple && SIZE_GROUP_REGEX.test(String(group.titulo || '')));
+  }
+
+  // En Bebidas, los grupos de sabores (solo 1 opción y que no son Tamaño) son solo para elegir sabor (sin precio)
+  function isDrinkFlavorGroup(product, group) {
+    return Boolean(isDrinkProduct(product) && group && !group.multiple && !isSizeGroup(group));
+  }
+
+  function hasDrinkSizeGroup(product) {
+    return isDrinkProduct(product) && getProductOptions(product).some((g) => isSizeGroup(g));
+  }
+
+  // Precio real de cada tamaño de vaso en Bebidas (soporta tanto precios directos $25/$35 como base + extra)
+  function getDrinkSizeItemPrice(product, group, item) {
+    const val = Number(item?.extra) || 0;
+    if (isDirectPriceGroup(group)) return val;
+    return (Number(product?.precio) || 0) + val;
+  }
+
   // Grupos que representan una dimensión independiente (tamaño, salsa, proteína, leche, etc.)
   // Nunca deben bloquearse al elegir un sabor/variante de otro grupo
   const INDEPENDENT_GROUP_REGEX =
-    /tama[nñ]|medida|presentaci|vaso|litro|porci|salsa|prote[ií]na|acompa[nñ]|preparaci|pan|tortilla|leche|hielo|endulz|topping/i;
+    /tama[nñ]|medida|presentaci|vaso|litro|onza|\boz\b|porci|salsa|prote[ií]na|acompa[nñ]|preparaci|pan|tortilla|leche|hielo|endulz|topping/i;
 
   // Determina si un grupo de "Solo 1 opción" define precios directos por variante (ej. $45, $55)
   // en lugar de extras sobre el precio base (cuando TODAS sus opciones tienen precio > 0)
@@ -289,8 +316,13 @@
     return group.items.every((it) => Number(it.extra) > 0);
   }
 
-  // Solo los grupos de variantes/sabores (no tamaño/salsa/proteína) comparten el pool mutuamente excluyente
-  function isSharedDirectPoolGroup(group) {
+  // En Bebidas, los grupos de sabores comparten un único pool de selección (y Tamaño queda independiente).
+  // En otros platillos, los grupos con precio directo que no sean dimensiones independientes comparten pool.
+  function isSharedDirectPoolGroup(group, product = null) {
+    if (!group || group.multiple) return false;
+    if (product && isDrinkProduct(product)) {
+      return isDrinkFlavorGroup(product, group);
+    }
     if (!isDirectPriceGroup(group)) return false;
     return !INDEPENDENT_GROUP_REGEX.test(String(group.titulo || ''));
   }
@@ -305,11 +337,27 @@
   }
 
   function hasAnyDirectPriceGroup(product) {
+    if (hasDrinkSizeGroup(product)) return true;
     return getProductOptions(product).some((g) => isDirectPriceGroup(g));
   }
 
   function getProductDisplayPrice(product) {
     const groups = getProductOptions(product);
+    if (isDrinkProduct(product)) {
+      const sizeGroups = groups.filter((g) => isSizeGroup(g));
+      if (sizeGroups.length > 0) {
+        const prices = sizeGroups
+          .flatMap((g) =>
+            g.items
+              .filter((it) => it.disponible !== false)
+              .map((it) => getDrinkSizeItemPrice(product, g, it))
+          )
+          .filter((p) => p > 0);
+        if (prices.length > 0) return Math.min(...prices);
+      }
+      return Number(product.precio) || 0;
+    }
+
     const directGroups = groups.filter((g) => isDirectPriceGroup(g));
     if (directGroups.length > 0) {
       const prices = directGroups
@@ -623,7 +671,7 @@
         const hasOptions = options.length > 0;
         const hasIngredients = ingredients.length > 0;
         const isCustomizable = hasOptions || hasIngredients;
-        const isDrink = product.categoria === 'Bebidas';
+        const isDrink = isDrinkProduct(product);
         const fallbackImg = getFallbackImageUrl();
         const imgSrc = product.imagen_url ? product.imagen_url : fallbackImg;
 
@@ -700,9 +748,10 @@
         // Vista previa de sabores (Bebidas) o ingredientes (Platillos) en la tarjeta
         let metaPreviewHtml = '';
         if (isDrink && hasOptions && available) {
-          const flavorNames = options[0].items
-            .filter((it) => it.disponible !== false)
-            .map((it) => it.nombre);
+          const flavorGroups = options.filter((g) => isDrinkFlavorGroup(product, g));
+          const sourceGroups = flavorGroups.length > 0 ? flavorGroups : [options[0]];
+          const flavorNames = sourceGroups
+            .flatMap((g) => g.items.filter((it) => it.disponible !== false).map((it) => it.nombre));
           const previewText =
             flavorNames.length > 4
               ? `${flavorNames.slice(0, 4).join(', ')} +${flavorNames.length - 4}`
@@ -830,7 +879,7 @@
     const singlePicks = {};
     const directPicks = [];
     groups.forEach((group, gIdx) => {
-      if (isSharedDirectPoolGroup(group)) return;
+      if (isSharedDirectPoolGroup(group, product)) return;
       if (group.multiple) {
         selections[gIdx] = new Set();
       } else {
@@ -838,7 +887,7 @@
         const availableIndices = group.items
           .map((it, idx) => (it.disponible ? idx : -1))
           .filter((idx) => idx !== -1);
-        if (group.obligatorio && availableIndices.length === 1) {
+        if (group.obligatorio && availableIndices.length === 1 && !isSizeGroup(group)) {
           singlePicks[gIdx].push(availableIndices[0]);
         }
       }
@@ -901,7 +950,7 @@
     const chosen = [];
 
     groups.forEach((group, gIdx) => {
-      if (isSharedDirectPoolGroup(group) || !group.multiple) return;
+      if (isSharedDirectPoolGroup(group, product) || !group.multiple) return;
       const selectedSet = state.optionsModal.selections[gIdx] || new Set();
       group.items.forEach((item, iIdx) => {
         if (selectedSet.has(iIdx) && item.disponible) {
@@ -924,21 +973,25 @@
     if (!product) return [];
     const groups = getProductOptions(product);
     const group = groups[groupIdx];
-    if (!group || group.multiple || isSharedDirectPoolGroup(group)) return [];
+    if (!group || group.multiple || isSharedDirectPoolGroup(group, product)) return [];
 
-    const directFlag = isDirectPriceGroup(group);
-    const minPrice = directFlag ? getGroupMinPrice(group) : 0;
+    const drinkSizeMode = isDrinkProduct(product) && isSizeGroup(group);
+    const directFlag = drinkSizeMode || isDirectPriceGroup(group);
+    const minPrice = drinkSizeMode ? 0 : directFlag ? getGroupMinPrice(group) : 0;
 
     return (state.optionsModal.singlePicks?.[groupIdx] || [])
       .map((itemIdx) => {
         const item = group.items?.[itemIdx];
         if (!item || item.disponible === false) return null;
+        const optionExtra = drinkSizeMode
+          ? getDrinkSizeItemPrice(product, group, item)
+          : Number(item.extra) || 0;
         return {
           groupIdx,
           itemIdx,
           group: group.titulo,
           nombre: item.nombre,
-          extra: Number(item.extra) || 0,
+          extra: optionExtra,
           isDirectPrice: directFlag,
           isIndependentDirect: directFlag,
           groupMinPrice: minPrice
@@ -956,13 +1009,14 @@
         const group = groups[pick.groupIdx];
         const item = group?.items?.[pick.itemIdx];
         if (!group || !item || item.disponible === false) return null;
+        const flavorOnly = isDrinkFlavorGroup(product, group);
         return {
           groupIdx: pick.groupIdx,
           itemIdx: pick.itemIdx,
           group: group.titulo,
           nombre: item.nombre,
-          extra: Number(item.extra) || 0,
-          isDirectPrice: true,
+          extra: flavorOnly ? 0 : Number(item.extra) || 0,
+          isDirectPrice: !flavorOnly,
           isIndependentDirect: false
         };
       })
@@ -985,12 +1039,12 @@
           group: directPicked[k].group,
           nombre: directPicked[k].nombre,
           extra: directPicked[k].extra,
-          isDirectPrice: true,
+          isDirectPrice: directPicked[k].isDirectPrice,
           isIndependentDirect: false
         });
       }
       groups.forEach((group, gIdx) => {
-        if (isSharedDirectPoolGroup(group) || group.multiple) return;
+        if (isSharedDirectPoolGroup(group, product) || group.multiple) return;
         const picks = getSingleGroupPickedOptions(gIdx);
         const pick = picks[k] || (picks.length === 1 && k === 0 ? picks[0] : null);
         if (pick) {
@@ -1014,7 +1068,8 @@
     const product = state.optionsModal.product;
     if (!product) return;
     const groups = getProductOptions(product);
-    const hasSharedDirect = groups.some((g) => isSharedDirectPoolGroup(g));
+    const hasSharedDirect = groups.some((g) => isSharedDirectPoolGroup(g, product));
+    const drinkWithSize = hasDrinkSizeGroup(product);
     const directChosen = getDirectPickedOptions();
     const multiChosen = getMultiSelectedOptions();
     const qty = state.optionsModal.quantity;
@@ -1022,22 +1077,34 @@
 
     let totalSinglePicks = 0;
     let maxIndependentSinglePicks = 0;
+    let drinkSizePicksCount = 0;
     groups.forEach((group, gIdx) => {
-      if (isSharedDirectPoolGroup(group) || group.multiple) return;
+      if (isSharedDirectPoolGroup(group, product) || group.multiple) return;
       const count = getSingleGroupPickedOptions(gIdx).length;
       totalSinglePicks += count;
       if (count > maxIndependentSinglePicks) maxIndependentSinglePicks = count;
+      if (isDrinkProduct(product) && isSizeGroup(group) && count > drinkSizePicksCount) {
+        drinkSizePicksCount = count;
+      }
     });
 
     const anyOptionSelected =
       directChosen.length > 0 || totalSinglePicks > 0 || multiChosen.length > 0;
-    const hidePriceUntilSelected = groups.length > 0 && !anyOptionSelected;
+    // En Bebidas con Tamaño, el precio solo aparece hasta que elijan tamaño del vaso (el sabor no tiene precio)
+    const hidePriceUntilSelected = drinkWithSize
+      ? drinkSizePicksCount === 0
+      : groups.length > 0 && !anyOptionSelected;
 
     let total = 0;
     if (!hidePriceUntilSelected) {
       const units = buildCurrentModalUnitOptionsList();
-      if (hasSharedDirect) {
-        // Solo cuenta unidades que ya tienen elección (sabor y/o tamaño)
+      if (drinkWithSize) {
+        const activeCount = Math.min(qty, drinkSizePicksCount);
+        for (let k = 0; k < activeCount; k += 1) {
+          total += calculateUnitPrice(product.precio, units[k] || []);
+        }
+      } else if (hasSharedDirect) {
+        // Solo cuenta unidades que ya tienen elección
         const activeCount = Math.max(
           directChosen.length,
           maxIndependentSinglePicks,
@@ -1072,12 +1139,14 @@
     const groups = getProductOptions(product);
     const qty = state.optionsModal.quantity;
     const totalDirectPicked = (state.optionsModal.directPicks || []).length;
-    const firstSharedDirectIdx = groups.findIndex((g) => isSharedDirectPoolGroup(g));
+    const firstSharedDirectIdx = groups.findIndex((g) => isSharedDirectPoolGroup(g, product));
 
     els.optionsGroupsContainer.innerHTML = groups
       .map((group, gIdx) => {
-        const directDisplay = isDirectPriceGroup(group);
-        const sharedPoolMode = isSharedDirectPoolGroup(group);
+        const drinkFlavorOnly = isDrinkFlavorGroup(product, group);
+        const drinkSizeMode = isDrinkProduct(product) && isSizeGroup(group);
+        const directDisplay = drinkSizeMode || (!drinkFlavorOnly && isDirectPriceGroup(group));
+        const sharedPoolMode = isSharedDirectPoolGroup(group, product);
         const isSinglePool = !group.multiple;
         const requiredMark = group.obligatorio
           ? `<span class="text-ember-400 font-extrabold ml-1" title="Obligatorio">*</span>`
@@ -1121,14 +1190,20 @@
         const itemsHtml = group.items
           .map((item, iIdx) => {
             const isAvailable = item.disponible !== false;
-            const extra = Number(item.extra) || 0;
+            const extra = drinkFlavorOnly
+              ? 0
+              : drinkSizeMode
+                ? getDrinkSizeItemPrice(product, group, item)
+                : Number(item.extra) || 0;
             const priceLabel = !isAvailable
               ? 'Agotado'
-              : directDisplay
-                ? formatMXN(extra)
-                : extra > 0
-                  ? `+${formatMXN(extra)}`
-                  : 'Incluido';
+              : drinkFlavorOnly
+                ? ''
+                : directDisplay
+                  ? formatMXN(extra)
+                  : extra > 0
+                    ? `+${formatMXN(extra)}`
+                    : 'Incluido';
 
             if (isSinglePool) {
               const count = sharedPoolMode
@@ -1149,7 +1224,11 @@
                       </span>
                       <div class="min-w-0">
                         <p class="text-sm font-semibold truncate">${escapeHtml(item.nombre)}</p>
-                        <p class="text-[11px] font-bold ${extra > 0 || directDisplay ? 'text-japi-yellow' : 'text-stone-400'}">${priceLabel}${extra > 0 || directDisplay ? ' c/u' : ''}</p>
+                        ${
+                          priceLabel
+                            ? `<p class="text-[11px] font-bold ${extra > 0 || directDisplay ? 'text-japi-yellow' : 'text-stone-400'}">${priceLabel}${extra > 0 || directDisplay ? ' c/u' : ''}</p>`
+                            : ''
+                        }
                       </div>
                     </div>
                     <div class="inline-flex items-center gap-1 bg-charcoal-950/90 border border-japi-yellow/45 rounded-xl p-0.5 shrink-0">
@@ -1204,15 +1283,19 @@
                       ${escapeHtml(item.nombre)}
                     </span>
                   </div>
-                  <span class="text-xs font-bold shrink-0 ${
-                    !isAvailable
-                      ? 'text-red-400 uppercase text-[10px]'
-                      : extra > 0 || directDisplay
-                        ? 'text-japi-yellow'
-                        : 'text-stone-400 font-medium'
-                  }">
-                    ${priceLabel}
-                  </span>
+                  ${
+                    priceLabel
+                      ? `<span class="text-xs font-bold shrink-0 ${
+                          !isAvailable
+                            ? 'text-red-400 uppercase text-[10px]'
+                            : extra > 0 || directDisplay
+                              ? 'text-japi-yellow'
+                              : 'text-stone-400 font-medium'
+                        }">
+                          ${priceLabel}
+                        </span>`
+                      : ''
+                  }
                 </button>
               `;
             }
@@ -1373,7 +1456,7 @@
     const item = group.items[itemIdx];
     if (!item || item.disponible === false) return;
 
-    if (isSharedDirectPoolGroup(group)) {
+    if (isSharedDirectPoolGroup(group, product)) {
       const currentCount = getDirectPickCount(groupIdx, itemIdx);
       if (state.optionsModal.quantity === 1) {
         if (currentCount > 0) {
@@ -1450,10 +1533,10 @@
     const groups = getProductOptions(product);
     const quantity = state.optionsModal.quantity;
     const directGroupIndices = groups
-      .map((g, idx) => (isSharedDirectPoolGroup(g) ? idx : -1))
+      .map((g, idx) => (isSharedDirectPoolGroup(g, product) ? idx : -1))
       .filter((idx) => idx !== -1);
 
-    // 1. Validar grupos de precio directo como pool compartido (debe completar `quantity`)
+    // 1. Validar grupos de sabores / variantes en pool compartido (debe completar `quantity`)
     if (directGroupIndices.length > 0) {
       const anyDirectRequired = directGroupIndices.some((idx) => groups[idx].obligatorio);
       const directPicked = getDirectPickedOptions();
@@ -1461,7 +1544,9 @@
         const missing = quantity - directPicked.length;
         showToast(
           directPicked.length === 0
-            ? 'Selecciona una opción para continuar.'
+            ? isDrinkProduct(product)
+              ? 'Selecciona un sabor para continuar.'
+              : 'Selecciona una opción para continuar.'
             : `Te falta elegir ${missing} ${missing === 1 ? 'opción' : 'opciones'} más para completar tus ${quantity} artículos.`,
           'error'
         );
@@ -1476,7 +1561,7 @@
     // 2. Validar otros grupos obligatorios independientes (como Tamaño *, Salsa *, Proteína *)
     for (let gIdx = 0; gIdx < groups.length; gIdx += 1) {
       const group = groups[gIdx];
-      if (isSharedDirectPoolGroup(group)) continue;
+      if (isSharedDirectPoolGroup(group, product)) continue;
       const hasAnyAvailable = group.items.some((it) => it.disponible !== false);
       if (!group.obligatorio || !hasAnyAvailable) continue;
 
