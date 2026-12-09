@@ -1493,6 +1493,76 @@
     renderAdminOptionsEditor();
   }
 
+  const CUSTOM_INGREDIENTS_STORAGE_KEY = 'parrillita_japi_custom_ingredients_v1';
+
+  function loadCustomQuickIngredients() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CUSTOM_INGREDIENTS_STORAGE_KEY) || '[]');
+      return Array.isArray(parsed)
+        ? parsed.map((s) => String(s || '').trim()).filter(Boolean)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberCustomQuickIngredients(names = []) {
+    if (!Array.isArray(names) || !names.length) return;
+    const saved = loadCustomQuickIngredients();
+    const seen = new Set(saved.map((s) => normalizeText(s)));
+    let changed = false;
+    for (const raw of names) {
+      const clean = String(raw || '').trim();
+      if (!clean) continue;
+      const key = normalizeText(clean);
+      if (!seen.has(key)) {
+        seen.add(key);
+        saved.push(clean);
+        changed = true;
+      }
+    }
+    if (changed) {
+      try {
+        localStorage.setItem(CUSTOM_INGREDIENTS_STORAGE_KEY, JSON.stringify(saved));
+      } catch {
+        // Ignorar si localStorage está bloqueado
+      }
+    }
+  }
+
+  function getQuickIngredientsCatalog() {
+    const result = [];
+    const seen = new Set();
+
+    const pushUnique = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = normalizeText(clean);
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(clean);
+      }
+    };
+
+    const baseCommon = typeof COMMON_INGREDIENTS !== 'undefined' ? COMMON_INGREDIENTS : [];
+    baseCommon.forEach(pushUnique);
+
+    // Ingredientes ya usados en cualquier platillo de Supabase (sincronizado entre celular y PC)
+    (state.products || []).forEach((p) => {
+      const list =
+        typeof normalizeProductIngredients === 'function'
+          ? normalizeProductIngredients(p.ingredientes)
+          : [];
+      list.forEach(pushUnique);
+    });
+
+    // Ingredientes personalizados guardados localmente y los del platillo en edición
+    loadCustomQuickIngredients().forEach(pushUnique);
+    (state.editingIngredients || []).forEach(pushUnique);
+
+    return result;
+  }
+
   function renderAdminIngredientsEditor() {
     if (!state.editingIngredients.length) {
       els.adminIngredientsList.innerHTML = `
@@ -1516,11 +1586,11 @@
         .join('');
     }
 
-    const lowerSet = new Set(state.editingIngredients.map((i) => i.toLowerCase()));
-    const commonList = typeof COMMON_INGREDIENTS !== 'undefined' ? COMMON_INGREDIENTS : [];
-    els.commonIngredientsChips.innerHTML = commonList
+    const activeSet = new Set(state.editingIngredients.map((i) => normalizeText(i)));
+    const quickList = getQuickIngredientsCatalog();
+    els.commonIngredientsChips.innerHTML = quickList
       .map((ing) => {
-        const active = lowerSet.has(ing.toLowerCase());
+        const active = activeSet.has(normalizeText(ing));
         return `
           <button
             type="button"
@@ -1552,13 +1622,16 @@
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const existingLower = new Set(state.editingIngredients.map((i) => i.toLowerCase()));
+    const existingKeys = new Set(state.editingIngredients.map((i) => normalizeText(i)));
     for (const part of parts) {
-      if (!existingLower.has(part.toLowerCase())) {
+      const key = normalizeText(part);
+      if (!existingKeys.has(key)) {
         state.editingIngredients.push(part);
-        existingLower.add(part.toLowerCase());
+        existingKeys.add(key);
       }
     }
+
+    rememberCustomQuickIngredients(parts);
 
     els.quickIngredientInput.value = '';
     els.quickIngredientInput.focus();
@@ -2109,7 +2182,7 @@
       if (!btn) return;
       const ing = btn.dataset.commonIngredient;
       const idx = state.editingIngredients.findIndex(
-        (item) => item.toLowerCase() === ing.toLowerCase()
+        (item) => normalizeText(item) === normalizeText(ing)
       );
       if (idx !== -1) state.editingIngredients.splice(idx, 1);
       else state.editingIngredients.push(ing);
