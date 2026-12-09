@@ -1322,13 +1322,11 @@
                 : Number(item.extra) || 0;
             const priceLabel = !isAvailable
               ? 'Agotado'
-              : selectionOnly
+              : selectionOnly || extra <= 0
                 ? ''
                 : directDisplay
                   ? formatMXN(extra)
-                  : extra > 0
-                    ? `+${formatMXN(extra)}`
-                    : 'Incluido';
+                  : `+${formatMXN(extra)}`;
 
             if (isSinglePool) {
               const count = sharedPoolMode
@@ -1455,15 +1453,17 @@
                     ${escapeHtml(item.nombre)}
                   </span>
                 </div>
-                <span class="text-xs font-bold shrink-0 ${
-                  !isAvailable
-                    ? 'text-red-400 uppercase text-[10px]'
-                    : extra > 0
-                      ? 'text-japi-yellow'
-                      : 'text-stone-400 font-medium'
-                }">
-                  ${priceLabel}
-                </span>
+                ${
+                  priceLabel
+                    ? `<span class="text-xs font-bold shrink-0 ${
+                        !isAvailable
+                          ? 'text-red-400 uppercase text-[10px]'
+                          : 'text-japi-yellow'
+                      }">
+                        ${priceLabel}
+                      </span>`
+                    : ''
+                }
               </button>
             `;
           })
