@@ -286,8 +286,16 @@
     return Boolean(group && !group.multiple && SIZE_GROUP_REGEX.test(String(group.titulo || '')));
   }
 
-  // En Bebidas, los grupos de sabores (solo 1 opción y que no son Tamaño) son solo para elegir sabor (sin precio)
+  // En Bebidas, los grupos de sabores (solo 1 opción, que no son Tamaño y sin "con_precio")
+  // son únicamente para elegir sabor (sin mostrar ni cobrar precio)
   function isDrinkFlavorGroup(product, group) {
+    return Boolean(
+      isDrinkProduct(product) && group && !group.multiple && !isSizeGroup(group) && !group.con_precio
+    );
+  }
+
+  // Cualquier grupo de sabores en Bebidas (tenga o no "con_precio" activado)
+  function isAnyDrinkFlavorGroup(product, group) {
     return Boolean(isDrinkProduct(product) && group && !group.multiple && !isSizeGroup(group));
   }
 
@@ -300,6 +308,15 @@
     const val = Number(item?.extra) || 0;
     if (isDirectPriceGroup(group)) return val;
     return (Number(product?.precio) || 0) + val;
+  }
+
+  function getDrinkSizeMinPrice(product, group) {
+    if (!group || !Array.isArray(group.items)) return 0;
+    const vals = group.items
+      .filter((it) => it.disponible !== false)
+      .map((it) => getDrinkSizeItemPrice(product, group, it))
+      .filter((v) => v > 0);
+    return vals.length > 0 ? Math.min(...vals) : 0;
   }
 
   // Grupos que representan una dimensión independiente (tamaño, salsa, proteína, leche, etc.)
@@ -316,12 +333,12 @@
     return group.items.every((it) => Number(it.extra) > 0);
   }
 
-  // En Bebidas, los grupos de sabores comparten un único pool de selección (y Tamaño queda independiente).
+  // En Bebidas, todos los grupos de sabores (con o sin precio) comparten el pool de sabores (Tamaño queda independiente).
   // En otros platillos, los grupos con precio directo que no sean dimensiones independientes comparten pool.
   function isSharedDirectPoolGroup(group, product = null) {
     if (!group || group.multiple) return false;
     if (product && isDrinkProduct(product)) {
-      return isDrinkFlavorGroup(product, group);
+      return isAnyDrinkFlavorGroup(product, group);
     }
     if (!isDirectPriceGroup(group)) return false;
     return !INDEPENDENT_GROUP_REGEX.test(String(group.titulo || ''));
@@ -337,13 +354,29 @@
   }
 
   function hasAnyDirectPriceGroup(product) {
-    if (hasDrinkSizeGroup(product)) return true;
+    if (isDrinkProduct(product)) {
+      const groups = getProductOptions(product);
+      return groups.some(
+        (g) => isSizeGroup(g) || (!g.multiple && g.con_precio && isDirectPriceGroup(g))
+      );
+    }
     return getProductOptions(product).some((g) => isDirectPriceGroup(g));
   }
 
   function getProductDisplayPrice(product) {
     const groups = getProductOptions(product);
     if (isDrinkProduct(product)) {
+      const pricedDirectFlavorGroups = groups.filter(
+        (g) => !g.multiple && !isSizeGroup(g) && g.con_precio && isDirectPriceGroup(g)
+      );
+      if (pricedDirectFlavorGroups.length > 0) {
+        const prices = pricedDirectFlavorGroups
+          .flatMap((g) =>
+            g.items.filter((it) => it.disponible !== false).map((it) => Number(it.extra) || 0)
+          )
+          .filter((p) => p > 0);
+        if (prices.length > 0) return Math.min(...prices);
+      }
       const sizeGroups = groups.filter((g) => isSizeGroup(g));
       if (sizeGroups.length > 0) {
         const prices = sizeGroups
@@ -748,7 +781,7 @@
         // Vista previa de sabores (Bebidas) o ingredientes (Platillos) en la tarjeta
         let metaPreviewHtml = '';
         if (isDrink && hasOptions && available) {
-          const flavorGroups = options.filter((g) => isDrinkFlavorGroup(product, g));
+          const flavorGroups = options.filter((g) => isAnyDrinkFlavorGroup(product, g));
           const sourceGroups = flavorGroups.length > 0 ? flavorGroups : [options[0]];
           const flavorNames = sourceGroups
             .flatMap((g) => g.items.filter((it) => it.disponible !== false).map((it) => it.nombre));
@@ -977,7 +1010,11 @@
 
     const drinkSizeMode = isDrinkProduct(product) && isSizeGroup(group);
     const directFlag = drinkSizeMode || isDirectPriceGroup(group);
-    const minPrice = drinkSizeMode ? 0 : directFlag ? getGroupMinPrice(group) : 0;
+    const minPrice = drinkSizeMode
+      ? getDrinkSizeMinPrice(product, group)
+      : directFlag
+        ? getGroupMinPrice(group)
+        : 0;
 
     return (state.optionsModal.singlePicks?.[groupIdx] || [])
       .map((itemIdx) => {
@@ -1010,13 +1047,14 @@
         const item = group?.items?.[pick.itemIdx];
         if (!group || !item || item.disponible === false) return null;
         const flavorOnly = isDrinkFlavorGroup(product, group);
+        const groupIsDirect = !flavorOnly && isDirectPriceGroup(group);
         return {
           groupIdx: pick.groupIdx,
           itemIdx: pick.itemIdx,
           group: group.titulo,
           nombre: item.nombre,
           extra: flavorOnly ? 0 : Number(item.extra) || 0,
-          isDirectPrice: !flavorOnly,
+          isDirectPrice: groupIsDirect,
           isIndependentDirect: false
         };
       })
@@ -1090,15 +1128,17 @@
 
     const anyOptionSelected =
       directChosen.length > 0 || totalSinglePicks > 0 || multiChosen.length > 0;
-    // En Bebidas con Tamaño, el precio solo aparece hasta que elijan tamaño del vaso (el sabor no tiene precio)
-    const hidePriceUntilSelected = drinkWithSize
+    const hasPricedDirectFlavor = directChosen.some((d) => d.isDirectPrice);
+    // En Bebidas con Tamaño y sabores sin precio directo, el precio aparece hasta que elijan tamaño del vaso
+    const waitForDrinkSize = drinkWithSize && !hasPricedDirectFlavor;
+    const hidePriceUntilSelected = waitForDrinkSize
       ? drinkSizePicksCount === 0
       : groups.length > 0 && !anyOptionSelected;
 
     let total = 0;
     if (!hidePriceUntilSelected) {
       const units = buildCurrentModalUnitOptionsList();
-      if (drinkWithSize) {
+      if (waitForDrinkSize) {
         const activeCount = Math.min(qty, drinkSizePicksCount);
         for (let k = 0; k < activeCount; k += 1) {
           total += calculateUnitPrice(product.precio, units[k] || []);

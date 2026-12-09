@@ -1070,7 +1070,9 @@
         const isFirstGroup = gIdx === 0;
         const isLastGroup = gIdx === totalGroups - 1;
         const itemsList = group.items || [];
-        const hidePriceForDrinkFlavor = editingIsDrink && !group.multiple && !isSizeGroup(group);
+        const isDrinkFlavor = editingIsDrink && !group.multiple && !isSizeGroup(group);
+        const flavorHasPrice = isDrinkFlavor && Boolean(group.con_precio);
+        const hidePriceForDrinkFlavor = isDrinkFlavor && !flavorHasPrice;
         const isDrinkSize = editingIsDrink && isSizeGroup(group);
 
         const itemsRows = itemsList
@@ -1231,8 +1233,21 @@
                 <span>${group.multiple ? 'Varias opciones' : 'Solo 1 opción'}</span>
               </button>
               ${
-                hidePriceForDrinkFlavor
-                  ? `<span class="px-2 py-1 rounded-lg bg-stone-950 border border-white/10 text-[10px] font-semibold text-stone-400">Solo sabor (sin precio)</span>`
+                isDrinkFlavor
+                  ? `<button
+                       type="button"
+                       data-opt-action="toggle-con-precio"
+                       data-g="${gIdx}"
+                       title="${flavorHasPrice ? 'Con precio por sabor (toca para dejar solo sabor sin precio)' : 'Solo sabor sin precio (toca para activar precios por sabor)'}"
+                       class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 active:scale-95 transition ${
+                         flavorHasPrice
+                           ? 'bg-japi-yellow/20 border-japi-yellow/55 text-japi-yellow'
+                           : 'bg-stone-950 border-white/10 text-stone-400 hover:border-japi-yellow/40 hover:text-stone-200'
+                       }"
+                     >
+                       ${lucideIcon(flavorHasPrice ? 'dollar-sign' : 'tag', 'w-3 h-3 shrink-0')}
+                       <span>${flavorHasPrice ? 'Con precio' : 'Solo sabor (sin precio)'}</span>
+                     </button>`
                   : isDrinkSize
                     ? `<span class="px-2 py-1 rounded-lg bg-japi-yellow/12 border border-japi-yellow/30 text-[10px] font-bold text-japi-yellow">Precio del vaso</span>`
                     : ''
@@ -1298,9 +1313,11 @@
       return;
     }
 
+    const showChipPrices = Boolean(group && group.con_precio);
     els.quickFlavorsList.innerHTML = items
       .map((item, iIdx) => {
         const avail = item.disponible !== false;
+        const extra = Number(item.extra) || 0;
         return `
           <div class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs ${
             avail
@@ -1308,6 +1325,7 @@
               : 'bg-red-950/35 border-red-500/30 text-stone-400 line-through'
           }">
             <span class="font-semibold">${escapeHtml(item.nombre || 'Sin nombre')}</span>
+            ${showChipPrices && extra > 0 ? `<span class="text-[11px] font-extrabold text-japi-yellow">${formatMXN(extra)}</span>` : ''}
             <button
               type="button"
               data-quick-flavor="toggle"
@@ -1668,10 +1686,11 @@
         ? normalizeProductOptions(state.editingOptions)
         : [];
 
-    // En Bebidas, los sabores no llevan precio (extra = 0); el precio se define en el tamaño del vaso
+    // En Bebidas, los sabores sin "Con precio" activado van con extra = 0;
+    // si el dueño activó "Con precio" en ese grupo, se conservan sus precios.
     if (isDrink) {
       cleanedOptions = cleanedOptions.map((group) =>
-        !group.multiple && !isSizeGroup(group)
+        !group.multiple && !isSizeGroup(group) && !group.con_precio
           ? {
               ...group,
               items: group.items.map((it) => ({ ...it, extra: 0 }))
@@ -2092,6 +2111,8 @@
         group.obligatorio = !group.obligatorio;
       } else if (action === 'toggle-multiple') {
         group.multiple = !group.multiple;
+      } else if (action === 'toggle-con-precio') {
+        group.con_precio = !group.con_precio;
       } else if (action === 'add-item') {
         group.items.push({ nombre: '', extra: 0, disponible: true });
       } else if (action === 'remove-item') {

@@ -248,6 +248,7 @@ function normalizeProductOptions(raw) {
       titulo: String(g.titulo || 'Opciones').trim(),
       obligatorio: Boolean(g.obligatorio),
       multiple: Boolean(g.multiple),
+      ...(g.con_precio === true ? { con_precio: true } : {}),
       items: g.items
         .filter((it) => it && typeof it === 'object' && String(it.nombre || '').trim())
         .map((it) => ({
