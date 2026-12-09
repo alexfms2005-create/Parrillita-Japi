@@ -1019,6 +1019,14 @@
       els.optionsModalBasePrice.textContent = `Precio base: ${formatMXN(product.precio)}`;
     }
     els.optionsItemNote.value = '';
+    const isDrink = isDrinkProduct(product);
+    els.optionsItemNote.placeholder = isDrink
+      ? 'Ej. Poco hielo, sin galleta, sin palito de chocolate...'
+      : 'Ej. Sin cebolla, bien doradito, salsa aparte...';
+    const noteLabel = document.querySelector('label[for="options-item-note"]');
+    if (noteLabel) {
+      noteLabel.innerHTML = `${isDrink ? 'Nota especial para esta bebida' : 'Nota especial para este platillo'} <span class="text-stone-500 font-normal normal-case">(opcional)</span>`;
+    }
     els.optionsQtyVal.textContent = '1';
 
     renderOptionsModalGroups();
