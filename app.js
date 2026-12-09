@@ -1188,14 +1188,19 @@
       }
     });
 
-    const anyOptionSelected =
-      directChosen.length > 0 || totalSinglePicks > 0 || multiChosen.length > 0;
+    const hasPrimarySingleGroup = groups.some((g) => !g.multiple);
+    const primaryPicked = directChosen.length > 0 || totalSinglePicks > 0;
+    const anyOptionSelected = primaryPicked || multiChosen.length > 0;
     const hasPricedDirectFlavor = directChosen.some((d) => d.isDirectPrice);
-    // En Bebidas con Tamaño y sabores sin precio directo, el precio aparece hasta que elijan tamaño del vaso
+    // En Bebidas con Tamaño y sabores sin precio directo, el precio aparece hasta que elijan tamaño del vaso.
+    // En cualquier platillo/bebida con opciones principales (sabor, tamaño, salsa, etc.),
+    // elegir solo complementos/extras (múltiples) no muestra costo hasta elegir la opción principal.
     const waitForDrinkSize = drinkWithSize && !hasPricedDirectFlavor;
     const hidePriceUntilSelected = waitForDrinkSize
       ? drinkSizePicksCount === 0
-      : groups.length > 0 && !anyOptionSelected;
+      : hasPrimarySingleGroup
+        ? !primaryPicked
+        : groups.length > 0 && !anyOptionSelected;
 
     let total = 0;
     if (!hidePriceUntilSelected) {
