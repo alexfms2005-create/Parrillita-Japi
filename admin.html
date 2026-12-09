@@ -454,8 +454,8 @@
                 type="button"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-japi-yellow/15 hover:bg-japi-yellow/25 border border-japi-yellow/40 text-[11px] font-bold text-japi-yellow active:scale-95 transition"
               >
-                <i data-lucide="plus" class="w-3 h-3 shrink-0" aria-hidden="true"></i>
-                <span>Nueva</span>
+                <i data-lucide="folder-cog" class="w-3 h-3 shrink-0" aria-hidden="true"></i>
+                <span>Gestionar</span>
               </button>
             </div>
             <select
@@ -466,21 +466,30 @@
           </div>
         </div>
 
-        <!-- Creador rápido de nueva categoría (se abre al tocar "+ Nueva") -->
+        <!-- Gestor rápido de categorías: crear, editar y eliminar -->
         <div id="new-category-panel" class="hidden rounded-2xl bg-stone-900/90 border border-japi-yellow/35 p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <p class="text-xs font-bold text-japi-yellow inline-flex items-center gap-1.5">
+            <p id="category-panel-heading" class="text-xs font-bold text-japi-yellow inline-flex items-center gap-1.5">
               <i data-lucide="folder-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-              <span>Nueva categoría</span>
+              <span id="category-panel-title">Nueva categoría</span>
             </p>
-            <button
-              id="close-new-category-btn"
-              type="button"
-              aria-label="Cerrar creador de categoría"
-              class="h-7 w-7 rounded-lg bg-stone-950 border border-white/10 text-stone-400 hover:text-white flex items-center justify-center transition"
-            >
-              <i data-lucide="x" class="w-3.5 h-3.5" aria-hidden="true"></i>
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="cancel-edit-category-btn"
+                type="button"
+                class="hidden h-7 px-2.5 rounded-lg bg-stone-950 border border-white/10 text-[11px] font-semibold text-stone-300 hover:text-white transition"
+              >
+                Cancelar edición
+              </button>
+              <button
+                id="close-new-category-btn"
+                type="button"
+                aria-label="Cerrar gestor de categorías"
+                class="h-7 w-7 rounded-lg bg-stone-950 border border-white/10 text-stone-400 hover:text-white flex items-center justify-center transition"
+              >
+                <i data-lucide="x" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
 
           <div class="flex items-center flex-wrap gap-2">
@@ -497,7 +506,7 @@
               class="h-10 px-3.5 rounded-xl bg-japi-yellow hover:bg-japi-gold text-charcoal-950 font-extrabold text-xs inline-flex items-center gap-1.5 shrink-0 active:scale-95 transition"
             >
               <i data-lucide="check" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
-              <span>Crear</span>
+              <span id="save-category-btn-label">Crear</span>
             </button>
           </div>
 
@@ -506,9 +515,39 @@
             <div id="new-category-icon-picker" class="flex flex-wrap gap-1.5"></div>
           </div>
 
-          <!-- Lista de categorías actuales (permite eliminar las que no tienen platillos) -->
+          <!-- Confirmación inline al eliminar una categoría que tiene platillos -->
+          <div id="delete-category-confirm" class="hidden rounded-xl bg-red-950/50 border border-red-500/35 p-3 space-y-2.5">
+            <p id="delete-category-confirm-text" class="text-xs text-red-200 leading-snug"></p>
+            <div id="delete-category-reassign-wrap" class="hidden space-y-1">
+              <label for="delete-category-target" class="block text-[10px] font-bold uppercase tracking-wider text-red-200">
+                Mover sus platillos a:
+              </label>
+              <select
+                id="delete-category-target"
+                class="w-full h-9 rounded-lg bg-stone-950 border border-red-500/35 px-2.5 text-xs text-white"
+              ></select>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button
+                id="cancel-delete-category-btn"
+                type="button"
+                class="h-8 px-3 rounded-lg bg-stone-950 border border-white/10 text-xs font-semibold text-stone-300 hover:text-white transition"
+              >
+                Cancelar
+              </button>
+              <button
+                id="confirm-delete-category-btn"
+                type="button"
+                class="h-8 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold active:scale-95 transition"
+              >
+                Sí, eliminar
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista de categorías actuales (editar o eliminar cualquiera) -->
           <div class="pt-2 border-t border-white/10 space-y-1.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Categorías actuales:</p>
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Categorías actuales (toca editar o eliminar):</p>
             <div id="manage-categories-list" class="flex flex-wrap gap-1.5"></div>
           </div>
         </div>

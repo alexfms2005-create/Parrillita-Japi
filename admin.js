@@ -11,6 +11,8 @@
     config: { id: 1, local_abierto: true, aviso_dia: '', categorias: [] },
     categories: [...APP_CONFIG.defaultCategories],
     newCategoryIcon: 'tag',
+    editingCategoryOriginalName: null, // null = creando nueva, string = editando esa categoría
+    pendingDeleteCategory: null, // nombre de categoría pendiente de confirmar eliminación
     products: [],
     selectedCategory: 'Todos',
     availabilityFilter: 'all', // 'all' | 'available' | 'soldout'
@@ -78,10 +80,19 @@
     prodCategory: document.getElementById('prod-category'),
     toggleNewCategoryBtn: document.getElementById('toggle-new-category-btn'),
     newCategoryPanel: document.getElementById('new-category-panel'),
+    categoryPanelTitle: document.getElementById('category-panel-title'),
+    cancelEditCategoryBtn: document.getElementById('cancel-edit-category-btn'),
     closeNewCategoryBtn: document.getElementById('close-new-category-btn'),
     newCategoryName: document.getElementById('new-category-name'),
     saveNewCategoryBtn: document.getElementById('save-new-category-btn'),
+    saveCategoryBtnLabel: document.getElementById('save-category-btn-label'),
     newCategoryIconPicker: document.getElementById('new-category-icon-picker'),
+    deleteCategoryConfirm: document.getElementById('delete-category-confirm'),
+    deleteCategoryConfirmText: document.getElementById('delete-category-confirm-text'),
+    deleteCategoryReassignWrap: document.getElementById('delete-category-reassign-wrap'),
+    deleteCategoryTarget: document.getElementById('delete-category-target'),
+    cancelDeleteCategoryBtn: document.getElementById('cancel-delete-category-btn'),
+    confirmDeleteCategoryBtn: document.getElementById('confirm-delete-category-btn'),
     manageCategoriesList: document.getElementById('manage-categories-list'),
     prodDescription: document.getElementById('prod-description'),
     prodAvailableToggle: document.getElementById('prod-available-toggle'),
@@ -481,6 +492,58 @@
     }
   }
 
+  function resetCategoryEditorMode() {
+    state.editingCategoryOriginalName = null;
+    state.pendingDeleteCategory = null;
+    state.newCategoryIcon = 'tag';
+    els.newCategoryName.value = '';
+    els.categoryPanelTitle.textContent = 'Nueva categoría';
+    els.saveCategoryBtnLabel.textContent = 'Crear';
+    els.cancelEditCategoryBtn.classList.add('hidden');
+    els.deleteCategoryConfirm.classList.add('hidden');
+  }
+
+  function startEditCategory(catName) {
+    const found = state.categories.find((c) => c.nombre === catName);
+    if (!found) return;
+    state.pendingDeleteCategory = null;
+    els.deleteCategoryConfirm.classList.add('hidden');
+    state.editingCategoryOriginalName = found.nombre;
+    state.newCategoryIcon = found.icono || 'tag';
+    els.newCategoryName.value = found.nombre;
+    els.categoryPanelTitle.textContent = `Editando: ${found.nombre}`;
+    els.saveCategoryBtnLabel.textContent = 'Guardar';
+    els.cancelEditCategoryBtn.classList.remove('hidden');
+    renderCategoryCreatorUI();
+    els.newCategoryName.focus();
+  }
+
+  function startDeleteCategory(catName) {
+    if (state.categories.length <= 1) {
+      showToast('Debe quedar al menos una categoría en el menú.', 'error');
+      return;
+    }
+
+    const others = state.categories.filter((c) => c.nombre !== catName);
+    const count = state.products.filter((p) => p.categoria === catName).length;
+    state.pendingDeleteCategory = catName;
+
+    if (count > 0) {
+      els.deleteCategoryConfirmText.textContent = `¿Eliminar "${catName}"? Tiene ${count} ${count === 1 ? 'platillo' : 'platillos'} que se moverán a otra categoría.`;
+      els.deleteCategoryTarget.innerHTML = others
+        .map((c) => `<option value="${escapeHtml(c.nombre)}">${escapeHtml(c.nombre)}</option>`)
+        .join('');
+      els.deleteCategoryReassignWrap.classList.remove('hidden');
+      els.confirmDeleteCategoryBtn.textContent = 'Mover y eliminar';
+    } else {
+      els.deleteCategoryConfirmText.textContent = `¿Eliminar la categoría "${catName}"?`;
+      els.deleteCategoryReassignWrap.classList.add('hidden');
+      els.confirmDeleteCategoryBtn.textContent = 'Sí, eliminar';
+    }
+
+    els.deleteCategoryConfirm.classList.remove('hidden');
+  }
+
   function renderCategoryCreatorUI() {
     const icons = APP_CONFIG.lucideCategoryIcons || ['tag', 'flame', 'utensils', 'cup-soda'];
     els.newCategoryIconPicker.innerHTML = icons
@@ -503,23 +566,36 @@
       })
       .join('');
 
+    const canDeleteAny = state.categories.length > 1;
     els.manageCategoriesList.innerHTML = state.categories
       .map((cat) => {
         const count = state.products.filter((p) => p.categoria === cat.nombre).length;
-        const canDelete = state.categories.length > 1 && count === 0;
+        const isEditingThis = state.editingCategoryOriginalName === cat.nombre;
         return `
-          <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-stone-950 border border-white/10 text-xs text-stone-200">
+          <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl border text-xs transition ${
+            isEditingThis
+              ? 'bg-japi-yellow/20 border-japi-yellow text-white'
+              : 'bg-stone-950 border-white/10 text-stone-200'
+          }">
             ${lucideIcon(cat.icono, 'w-3.5 h-3.5 text-japi-yellow shrink-0')}
             <span class="font-semibold">${escapeHtml(cat.nombre)}</span>
             <span class="text-[10px] text-stone-500">(${count})</span>
+            <button
+              type="button"
+              data-edit-category="${escapeHtml(cat.nombre)}"
+              title="Editar ${escapeHtml(cat.nombre)}"
+              aria-label="Editar categoría ${escapeHtml(cat.nombre)}"
+              class="h-6 w-6 rounded-md text-stone-400 hover:text-japi-yellow hover:bg-japi-yellow/15 flex items-center justify-center transition"
+            >${lucideIcon('pencil', 'w-3 h-3')}</button>
             ${
-              canDelete
+              canDeleteAny
                 ? `<button
                      type="button"
                      data-delete-category="${escapeHtml(cat.nombre)}"
+                     title="Eliminar ${escapeHtml(cat.nombre)}"
                      aria-label="Eliminar categoría ${escapeHtml(cat.nombre)}"
-                     class="h-5 w-5 rounded-md text-stone-400 hover:text-red-400 hover:bg-red-500/15 flex items-center justify-center transition"
-                   >${lucideIcon('x', 'w-3 h-3')}</button>`
+                     class="h-6 w-6 rounded-md text-stone-400 hover:text-red-400 hover:bg-red-500/15 flex items-center justify-center transition"
+                   >${lucideIcon('trash-2', 'w-3 h-3')}</button>`
                 : ''
             }
           </span>
@@ -557,66 +633,138 @@
     return true;
   }
 
-  async function handleCreateCategory() {
+  async function handleSaveCategory() {
     const nombre = els.newCategoryName.value.trim();
     if (!nombre) {
       els.newCategoryName.focus();
-      showToast('Escribe el nombre de la nueva categoría.', 'error');
+      showToast('Escribe el nombre de la categoría.', 'error');
       return;
     }
 
-    const exists = state.categories.some(
-      (c) => c.nombre.toLowerCase() === nombre.toLowerCase()
+    const editingOriginal = state.editingCategoryOriginalName;
+
+    // Validar duplicados (excluyendo la propia categoría si estamos editándola)
+    const duplicate = state.categories.find(
+      (c) =>
+        c.nombre.toLowerCase() === nombre.toLowerCase() &&
+        (!editingOriginal || c.nombre !== editingOriginal)
     );
-    if (exists) {
-      showToast(`La categoría "${nombre}" ya existe.`, 'info');
-      els.prodCategory.value =
-        state.categories.find((c) => c.nombre.toLowerCase() === nombre.toLowerCase()).nombre;
-      els.newCategoryPanel.classList.add('hidden');
-      updateCategorySpecificSections();
+    if (duplicate) {
+      showToast(`Ya existe la categoría "${duplicate.nombre}".`, 'info');
       return;
     }
-
-    const nextCategories = [
-      ...state.categories,
-      { nombre, icono: state.newCategoryIcon || 'tag' }
-    ];
 
     els.saveNewCategoryBtn.disabled = true;
-    const ok = await saveCategoriesToSupabase(nextCategories);
-    els.saveNewCategoryBtn.disabled = false;
-    if (!ok) return;
 
-    els.newCategoryName.value = '';
-    renderCategorySelect(nombre);
-    renderCategoryFilters();
-    renderCategoryCreatorUI();
-    updateCategorySpecificSections();
-    els.newCategoryPanel.classList.add('hidden');
-    showToast(`Categoría "${nombre}" agregada.`, 'success');
+    try {
+      if (editingOriginal) {
+        // Actualizar nombre/ícono en la lista de categorías
+        const nextCategories = state.categories.map((c) =>
+          c.nombre === editingOriginal
+            ? { nombre, icono: state.newCategoryIcon || 'tag' }
+            : c
+        );
+
+        // Si cambió el nombre, migrar automáticamente los platillos en Supabase
+        if (editingOriginal !== nombre) {
+          const { error: prodErr } = await supabaseClient
+            .from('productos')
+            .update({ categoria: nombre })
+            .eq('categoria', editingOriginal);
+          if (prodErr) throw prodErr;
+
+          state.products = state.products.map((p) =>
+            p.categoria === editingOriginal ? { ...p, categoria: nombre } : p
+          );
+        }
+
+        const ok = await saveCategoriesToSupabase(nextCategories);
+        if (!ok) return;
+
+        if (state.selectedCategory === editingOriginal) {
+          state.selectedCategory = nombre;
+        }
+        const wasSelectedInForm = els.prodCategory.value === editingOriginal;
+        renderCategorySelect(wasSelectedInForm ? nombre : null);
+        renderCategoryFilters();
+        renderProductsList();
+        resetCategoryEditorMode();
+        renderCategoryCreatorUI();
+        updateCategorySpecificSections();
+        showToast(`Categoría "${nombre}" actualizada.`, 'success');
+      } else {
+        const nextCategories = [
+          ...state.categories,
+          { nombre, icono: state.newCategoryIcon || 'tag' }
+        ];
+        const ok = await saveCategoriesToSupabase(nextCategories);
+        if (!ok) return;
+
+        resetCategoryEditorMode();
+        renderCategorySelect(nombre);
+        renderCategoryFilters();
+        renderCategoryCreatorUI();
+        updateCategorySpecificSections();
+        showToast(`Categoría "${nombre}" agregada.`, 'success');
+      }
+    } catch (err) {
+      console.error('Error al guardar categoría:', err);
+      showToast('No se pudo actualizar la categoría.', 'error');
+    } finally {
+      els.saveNewCategoryBtn.disabled = false;
+    }
   }
 
-  async function handleDeleteCategory(catName) {
-    const inUse = state.products.some((p) => p.categoria === catName);
-    if (inUse) {
-      showToast('Cambia primero los platillos de esta categoría antes de eliminarla.', 'error');
-      return;
-    }
+  async function confirmDeleteCategory() {
+    const catName = state.pendingDeleteCategory;
+    if (!catName || !supabaseClient) return;
     if (state.categories.length <= 1) {
       showToast('Debe haber al menos una categoría.', 'error');
       return;
     }
 
-    const nextCategories = state.categories.filter((c) => c.nombre !== catName);
-    const ok = await saveCategoriesToSupabase(nextCategories);
-    if (!ok) return;
+    const affectedCount = state.products.filter((p) => p.categoria === catName).length;
+    const targetCat = els.deleteCategoryTarget.value;
 
-    if (state.selectedCategory === catName) state.selectedCategory = 'Todos';
-    renderCategorySelect();
-    renderCategoryFilters();
-    renderCategoryCreatorUI();
-    renderProductsList();
-    showToast(`Categoría "${catName}" eliminada.`, 'info');
+    els.confirmDeleteCategoryBtn.disabled = true;
+    try {
+      if (affectedCount > 0 && targetCat) {
+        const { error: moveErr } = await supabaseClient
+          .from('productos')
+          .update({ categoria: targetCat })
+          .eq('categoria', catName);
+        if (moveErr) throw moveErr;
+
+        state.products = state.products.map((p) =>
+          p.categoria === catName ? { ...p, categoria: targetCat } : p
+        );
+      }
+
+      const nextCategories = state.categories.filter((c) => c.nombre !== catName);
+      const ok = await saveCategoriesToSupabase(nextCategories);
+      if (!ok) return;
+
+      if (state.selectedCategory === catName) state.selectedCategory = 'Todos';
+      const fallbackSelect = els.prodCategory.value === catName ? targetCat || nextCategories[0]?.nombre : null;
+
+      resetCategoryEditorMode();
+      renderCategorySelect(fallbackSelect);
+      renderCategoryFilters();
+      renderCategoryCreatorUI();
+      renderProductsList();
+      updateCategorySpecificSections();
+      showToast(
+        affectedCount > 0
+          ? `"${catName}" eliminada y platillos movidos a "${targetCat}".`
+          : `Categoría "${catName}" eliminada.`,
+        'info'
+      );
+    } catch (err) {
+      console.error('Error al eliminar categoría:', err);
+      showToast('No se pudo eliminar la categoría.', 'error');
+    } finally {
+      els.confirmDeleteCategoryBtn.disabled = false;
+    }
   }
 
   // =========================================================================
@@ -1580,23 +1728,29 @@
     // Cambiar entre sección de Sabores (Bebidas) e Ingredientes (Comida)
     els.prodCategory.addEventListener('change', updateCategorySpecificSections);
 
-    // Creador rápido de Categorías
+    // Gestor rápido de Categorías (crear, editar, eliminar)
     els.toggleNewCategoryBtn.addEventListener('click', () => {
       const opening = els.newCategoryPanel.classList.contains('hidden');
       els.newCategoryPanel.classList.toggle('hidden');
       if (opening) {
+        resetCategoryEditorMode();
         renderCategoryCreatorUI();
         els.newCategoryName.focus();
       }
     });
     els.closeNewCategoryBtn.addEventListener('click', () => {
+      resetCategoryEditorMode();
       els.newCategoryPanel.classList.add('hidden');
     });
-    els.saveNewCategoryBtn.addEventListener('click', handleCreateCategory);
+    els.cancelEditCategoryBtn.addEventListener('click', () => {
+      resetCategoryEditorMode();
+      renderCategoryCreatorUI();
+    });
+    els.saveNewCategoryBtn.addEventListener('click', handleSaveCategory);
     els.newCategoryName.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        handleCreateCategory();
+        handleSaveCategory();
       }
     });
     els.newCategoryIconPicker.addEventListener('click', (e) => {
@@ -1606,10 +1760,21 @@
       renderCategoryCreatorUI();
     });
     els.manageCategoriesList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-delete-category]');
-      if (!btn) return;
-      handleDeleteCategory(btn.dataset.deleteCategory);
+      const editBtn = e.target.closest('button[data-edit-category]');
+      if (editBtn) {
+        startEditCategory(editBtn.dataset.editCategory);
+        return;
+      }
+      const delBtn = e.target.closest('button[data-delete-category]');
+      if (delBtn) {
+        startDeleteCategory(delBtn.dataset.deleteCategory);
+      }
     });
+    els.cancelDeleteCategoryBtn.addEventListener('click', () => {
+      state.pendingDeleteCategory = null;
+      els.deleteCategoryConfirm.classList.add('hidden');
+    });
+    els.confirmDeleteCategoryBtn.addEventListener('click', confirmDeleteCategory);
 
     // Editor rápido de Sabores para Bebidas
     els.quickAddFlavorBtn.addEventListener('click', addQuickFlavor);
